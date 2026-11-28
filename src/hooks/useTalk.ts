@@ -17,7 +17,7 @@ import { useTalkProgress } from './useTalkProgress';
 import { track } from '../lib/track';
 
 export type TalkPhase = 'idle' | 'talking' | 'result';
-export type TalkNotice = 'holdLonger' | 'micBlocked' | null;
+export type TalkNotice = 'holdLonger' | 'micBlocked' | 'copied' | null;
 
 export interface TalkResult {
   round: number;
@@ -56,7 +56,10 @@ export function useTalk(lang: LanguageConfig) {
   const progress = useTalkProgress();
   const shape = progress.shape;
 
-  const [entry, setEntry] = useState<{ words: string[]; key: number } | null>(null);
+  /** `daily` is the word-of-the-day number when this is the shared daily word. */
+  const [entry, setEntry] = useState<{ words: string[]; key: number; daily?: number } | null>(null);
+  /** Every finished round on the current word (for the share card). */
+  const [roundsLog, setRoundsLog] = useState<{ durationMs: number; pausesPerMin: number | null; melody: number | null }[]>([]);
   const [phase, setPhase] = useState<TalkPhase>('idle');
   const [round, setRound] = useState(1);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -104,8 +107,9 @@ export function useTalk(lang: LanguageConfig) {
     return SHAPES[s].words === 1 ? words.slice(0, 1) : words;
   };
 
-  const show = (words: string[]) => {
-    setEntry({ words, key: Date.now() });
+  const show = (words: string[], daily?: number) => {
+    setEntry({ words, key: Date.now(), daily });
+    setRoundsLog([]);
     setPhase('idle');
     setRound(1);
     setResult(null);
@@ -140,6 +144,14 @@ export function useTalk(lang: LanguageConfig) {
     words ??= pickWords(shape);
     pushHistory(words);
     show(words);
+  };
+
+  /** Show the shared word of the day (free: it never counts against the daily quota). */
+  const showDaily = (word: string, n: number) => {
+    const words = fitWords([word], shape);
+    pushHistory(words);
+    show(words, n);
+    track('daily_word_opened', { n, language: lang.code });
   };
 
   /** True when "next" will re-show a word from history (doesn't count as new content). */
@@ -181,7 +193,7 @@ export function useTalk(lang: LanguageConfig) {
     if (entry) {
       const words = fitWords(entry.words, next);
       historyRef.current[posRef.current] = words;
-      setEntry({ words, key: entry.key });
+      setEntry({ ...entry, words });
     }
     setPhase('idle');
     setRound(1);
@@ -267,6 +279,7 @@ export function useTalk(lang: LanguageConfig) {
     setPhase('result');
     setFixSeconds(null);
     lastStatsRef.current = { wpm, pauses: m.longPauses, pausesPerMin: ppm, melody: m.melody };
+    setRoundsLog(log => [...log, { durationMs: m.durationMs, pausesPerMin: ppm, melody: m.melody }]);
     // A "good" round (at most one long pause) counts toward unlocking the next shape.
     progress.recordRound(shape, m.longPauses <= 1);
     track('talk_finished', {
@@ -329,6 +342,8 @@ export function useTalk(lang: LanguageConfig) {
     lastWav: () => wavRef.current,
     ensureWord,
     newWord,
+    showDaily,
+    roundsLog,
     goBack,
     onLanguageChange,
     cycleShape,

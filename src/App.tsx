@@ -39,7 +39,7 @@ import { VoiceDrill } from './components/VoiceDrill';
 import { ScenePanel } from './components/ScenePanel';
 import { IntroPanel } from './components/IntroPanel';
 import { useGym } from './hooks/useGym';
-import { SHAPE_SKILL, type SkillId } from './lib/gym';
+import { SHAPE_SKILL, dailyNumber, dailySeed, type SkillId } from './lib/gym';
 import type { ConnectSkill } from './lib/scenes';
 import { PaywallScreen } from './components/PaywallScreen';
 import { LoginScreen } from './components/LoginScreen';
@@ -540,6 +540,34 @@ export default function App() {
     if (shapeFor && SHAPE_SKILL[talk.shape] !== shapeFor) talk.cycleShape(shapeFor === 'story' ? 'story' : 'point');
   };
 
+  /** The shared word of the day (same for everyone). */
+  const daily = dailyNumber();
+  const dailyWord = lang.dailyWord(dailySeed(daily));
+
+  const openDailyWord = () => {
+    goTalk();
+    talk.showDaily(dailyWord, daily);
+  };
+
+  /** Share a text result card (never audio): native share sheet, else the clipboard. */
+  const shareResult = async () => {
+    if (!talk.entry || talk.entry.daily == null) return;
+    const rounds = talk.roundsLog.map(r => `${Math.round(r.durationMs / 1000)}s`).join(' → ');
+    const last = talk.roundsLog[talk.roundsLog.length - 1];
+    const tl = lang.labels.talk;
+    const line2 = [
+      rounds,
+      last?.pausesPerMin != null ? `${last.pausesPerMin} ${tl.pausesPerMin}` : null,
+      last?.melody != null ? `${tl.melody} ${last.melody}` : null,
+    ].filter(Boolean).join(' · ');
+    const text = `Faseeh #${talk.entry.daily} · ${talk.entry.words.join(' & ')}\n${line2}\n${window.location.origin}`;
+    track('result_shared', { n: talk.entry.daily, rounds: talk.roundsLog.length, language: lang.code });
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+    } catch { /* cancelled or unavailable: fall back to copying */ }
+    try { await navigator.clipboard.writeText(text); talk.setNotice('copied'); } catch { /* nothing else to do */ }
+  };
+
   /** Today → one move of the daily set. */
   const startMove = (move: Move) => {
     track('move_started', { move, language: lang.code });
@@ -861,6 +889,8 @@ export default function App() {
           onUpgrade={() => openPaywall('app')}
           onFlagCoach={() => track('coach_flagged', { language: lang.code })}
           fixNote={talk.fixing ? fixNote : null}
+          daily={talk.entry.daily}
+          onShare={() => { void shareResult(); }}
         />
       )}
 
@@ -935,6 +965,9 @@ export default function App() {
           onStart={startMove}
           onSkill={practiseSkill}
           onIntro={() => setPanel('intro')}
+          dailyWord={dailyWord}
+          dailyNumber={daily}
+          onDailyWord={openDailyWord}
         />
       )}
       {panel === 'voice' && <VoiceDrill gym={gym} onBack={() => setPanel('practice')} onNext={() => setPanel('practice')} />}

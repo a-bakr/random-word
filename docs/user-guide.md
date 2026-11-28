@@ -80,6 +80,8 @@ Tap the **target** icon. Today shows:
   Connect skills open one after another.
 - **Then and now** — record a one-minute intro on Day 1, record it again later, and
   compare the numbers and the sound. It stays on your phone.
+- **Word of the day** — everyone gets the same word. Talk about it, do Again, then
+  **Share** a small text card (your round times and numbers, never your voice).
 
 **Voice drills.** Say the line, tap to stop. Your phone checks your **melody** (how much
 your voice rises and falls), a **pause** before the key word, and whether your

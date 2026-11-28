@@ -145,6 +145,8 @@ export interface LanguageLabels {
     keepGoing: string;
     /** "Ready for {shape}?" */
     readyFor: string;
+    share: string;
+    copied: string;
     shapes: Record<ShapeId, { name: string; starters: string[] }>;
   };
   coach: {
@@ -170,6 +172,8 @@ export interface LanguageLabels {
   };
   gym: {
     day: string;
+    wordOfDay: string;
+    talkAboutIt: string;
     continue: string;
     allDone: string;
     moves: { voice: string; talk: string; scene: string };
@@ -242,6 +246,8 @@ export interface LanguageConfig {
   generateWord: (opts?: { difficulty?: WordDifficulty }) => string;
   /** Words that are easy to talk about (mostly nouns), by difficulty. Used by Talk mode. */
   generateTalkWord: (difficulty: WordDifficulty) => string;
+  /** The same word for everyone on a given day (Wordle-style), from a stable seed. */
+  dailyWord: (seed: number) => string;
   /** Average syllables per word, to estimate pace from audio when there is no transcript. */
   syllablesPerWord: number;
   // Undefined means fall back to English content

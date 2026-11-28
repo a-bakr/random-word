@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronUp, Lock, Play, Square, RotateCcw, ArrowRight, ArrowLeft, Sparkles } from 'lucide-react';
+import { ChevronUp, Lock, Play, Square, RotateCcw, ArrowRight, ArrowLeft, Sparkles, Share2 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { SHAPES, beatProgress, fillStarter, formatClock, roundSeconds, type CueLevel, type ShapeId } from '../lib/talk';
 import type { TalkPhase, TalkResult, TalkNotice } from '../hooks/useTalk';
@@ -43,6 +43,9 @@ export interface TalkStageProps {
   onFlagCoach: () => void;
   /** During an "Again · fix it" round: the fix to use this time. */
   fixNote: string | null;
+  /** Word-of-the-day number when this is the shared daily word. */
+  daily?: number;
+  onShare: () => void;
 }
 
 /** Elapsed ms + live voice level while talking, at animation-frame rate. */
@@ -104,6 +107,12 @@ export function TalkStage(p: TalkStageProps) {
     <div dir={lang.direction} className="absolute inset-0 pointer-events-none select-none">
       <div className="absolute inset-0 flex flex-col items-center justify-center px-6 pb-16">
         <div className="flex w-full max-w-md flex-col items-center gap-4 text-center">
+
+          {p.daily != null && (
+            <p className={`${mono} text-[11px] tracking-[0.2em] uppercase text-zinc-400 dark:text-zinc-500`}>
+              {lang.labels.gym.wordOfDay} <span dir="ltr">#{p.daily}</span>
+            </p>
+          )}
 
           {/* Round eyebrow (Again rounds) */}
           {p.round > 1 && p.phase !== 'result' && (
@@ -223,6 +232,7 @@ export function TalkStage(p: TalkStageProps) {
               onHearBetter={p.onHearBetter}
               onUpgrade={p.onUpgrade}
               onFlagCoach={p.onFlagCoach}
+              onShare={p.daily != null ? p.onShare : undefined}
             />
           )}
         </div>
@@ -277,6 +287,7 @@ export function TalkStage(p: TalkStageProps) {
               >
                 {p.notice === 'micBlocked' ? t.micBlocked
                   : p.notice === 'holdLonger' ? t.holdLonger
+                  : p.notice === 'copied' ? t.copied
                   : p.phase === 'result' ? t.newWord
                   : <>
                       {t.hold}
@@ -317,6 +328,7 @@ function ResultCard({
   onHearBetter,
   onUpgrade,
   onFlagCoach,
+  onShare,
 }: {
   result: TalkResult;
   words: string[];
@@ -330,6 +342,7 @@ function ResultCard({
   onHearBetter: () => void;
   onUpgrade: () => void;
   onFlagCoach: () => void;
+  onShare?: () => void;
 }) {
   const { lang } = useLanguage();
   const t = lang.labels.talk;
@@ -477,6 +490,16 @@ function ResultCard({
               <RotateCcw size={13} strokeWidth={2.6} />
               {t.again} · {againSeconds}{t.seconds}
             </button>
+            {onShare && (
+              <button
+                onClick={e => { stop(e); onShare(); }}
+                aria-label={t.share}
+                className="flex items-center gap-1.5 rounded-full border border-zinc-300 dark:border-zinc-700 px-3 py-2 text-sm text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-50"
+              >
+                <Share2 size={13} strokeWidth={2.4} />
+                {t.share}
+              </button>
+            )}
           </>
         )}
       </div>

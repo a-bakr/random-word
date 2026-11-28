@@ -1621,6 +1621,8 @@ registerLanguage({
       smoother: 'أكثر انسيابية.',
       keepGoing: 'واصل.',
       readyFor: 'جاهز لـ«{shape}»؟',
+      share: 'مشاركة',
+      copied: 'تم النسخ. الصقه في أي مكان.',
       shapes: {
         line: { name: 'جملة', starters: ['استخدم «{word}» في جملة واحدة.'] },
         three: { name: 'ثلاثة', starters: ['ثلاثة أشياء عن «{word}». أولاً…', 'ثانياً…', 'وأخيراً…'] },
@@ -1650,6 +1652,8 @@ registerLanguage({
     },
     gym: {
       day: 'اليوم',
+      wordOfDay: 'كلمة اليوم',
+      talkAboutIt: 'تحدّث عنها',
       continue: 'تابِع',
       allDone: 'أنهيت تمارين اليوم. اللعب الحر مفتوح، أو عُد غداً.',
       moves: { voice: 'الصوت', talk: 'التحدّث', scene: 'مشهد' },
@@ -1735,6 +1739,10 @@ registerLanguage({
   },
   generateWord: generateArabicWord,
   generateTalkWord: difficulty => generateArabicWord({ difficulty }),
+  dailyWord: seed => {
+    const list = ARABIC_WORDS.filter(w => w.difficulty === 'medium');
+    return list[seed % list.length].text;
+  },
   syllablesPerWord: 2.3,
   twisters: ARABIC_TWISTERS,
 });

@@ -34,12 +34,18 @@ export function TodayScreen({
   onStart,
   onSkill,
   onIntro,
+  dailyWord,
+  dailyNumber,
+  onDailyWord,
 }: {
   gym: Gym;
   recordings: Recording[];
   onStart: (move: Move) => void;
   onSkill: (skill: SkillId) => void;
   onIntro: () => void;
+  dailyWord: string;
+  dailyNumber: number;
+  onDailyWord: () => void;
 }) {
   const { lang } = useLanguage();
   const p = lang.labels.practice;
@@ -135,6 +141,15 @@ export function TodayScreen({
         ) : (
           <p className="mb-8 text-sm text-emerald-600 dark:text-emerald-400">{g.allDone}</p>
         )}
+
+        {/* Word of the day */}
+        <button onClick={onDailyWord} className="mb-4 flex items-center justify-between rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 text-start dark:border-zinc-800 dark:bg-zinc-900">
+          <span className="flex flex-col gap-0.5">
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-400">{g.wordOfDay} <span dir="ltr">#{dailyNumber}</span></span>
+            <span className="text-xl font-medium capitalize text-zinc-900 dark:text-zinc-50">{dailyWord}</span>
+          </span>
+          <span className="flex items-center gap-1 text-sm font-medium text-orange-600 dark:text-orange-400">{g.talkAboutIt} <Next size={14} /></span>
+        </button>
 
         {/* Mission */}
         <div className="mb-8 flex flex-col gap-2 rounded-2xl border border-dashed border-zinc-300 px-4 py-3.5 dark:border-zinc-700">

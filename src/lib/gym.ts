@@ -133,3 +133,17 @@ export function daysBetween(fromKey: string, toKey: string): number {
   const b = new Date(toKey + 'T00:00:00');
   return Math.round((b.getTime() - a.getTime()) / 86_400_000);
 }
+
+// ── Word of the day ─────────────────────────────────────────────────────────
+
+const DAILY_EPOCH = '2026-01-01';
+
+/** Puzzle number for a day (#1 = 1 Jan 2026), the same for everyone. */
+export function dailyNumber(key = dayKey()): number {
+  return daysBetween(DAILY_EPOCH, key) + 1;
+}
+
+/** Stable, well-spread seed from the puzzle number (Knuth multiplicative hash). */
+export function dailySeed(n: number): number {
+  return Math.imul(n, 2654435761) >>> 0;
+}

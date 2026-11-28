@@ -50,6 +50,11 @@ const TALK_WORDS: Record<WordDifficulty, string[]> = {
   ],
 };
 
+function dailyWord(seed: number): string {
+  const list = TALK_WORDS.medium;
+  return list[seed % list.length];
+}
+
 function generateTalkWord(difficulty: WordDifficulty): string {
   const list = TALK_WORDS[difficulty] ?? TALK_WORDS.easy;
   return list[Math.floor(Math.random() * list.length)];
@@ -283,6 +288,8 @@ registerLanguage({
       smoother: 'Smoother.',
       keepGoing: 'Keep going.',
       readyFor: 'Ready for {shape}?',
+      share: 'Share',
+      copied: 'Copied. Paste it anywhere.',
       shapes: {
         line: { name: 'One line', starters: ['Use “{word}” in one sentence.'] },
         three: { name: 'Three', starters: ['Three things about “{word}”. First…', 'Second…', 'And finally…'] },
@@ -312,6 +319,8 @@ registerLanguage({
     },
     gym: {
       day: 'Day',
+      wordOfDay: 'Word of the day',
+      talkAboutIt: 'Talk about it',
       continue: 'Continue',
       allDone: "Today's set is done. Free play is open, or come back tomorrow.",
       moves: { voice: 'Voice', talk: 'Talk', scene: 'Scene' },
@@ -397,5 +406,6 @@ registerLanguage({
   },
   generateWord: () => generate() as string,
   generateTalkWord,
+  dailyWord,
   syllablesPerWord: 1.35,
 });
