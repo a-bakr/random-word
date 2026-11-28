@@ -45,8 +45,8 @@ Talk turns a random word into a short, structured talk.
 2. **Hold anywhere** and talk. A thin bar moves through the steps and shows the next
    starter. Just finish each sentence. For longer talks, **slide your finger up** to
    lock, then tap **Done** when you finish.
-3. **Let go** to see three numbers: **time**, **words per minute** (≈ means estimated
-   from your voice) and **long pauses** (silences over 2 seconds).
+3. **Let go** to see four numbers: **time**, **words per minute** (≈ means estimated
+   from your voice), **pauses per minute** and **melody** (how much your voice moves).
 4. Tap **Again** to say it once more in about a quarter less time. Each number shows
    how it changed. Tap anywhere else for a new word.
 
@@ -60,10 +60,42 @@ Talk turns a random word into a short, structured talk.
 | **Story** | One time… · What I learned… · So now… | 45s |
 | **Bridge** | Two words: how is one like the other? | 20s |
 
-Everyone starts with **One line**. After five rounds on a shape, Faseeh offers the next
-one. As you get used to a shape, its starters shrink and then fade to dots.
+Everyone starts with **One line**. After three good rounds on a shape (at most one long
+pause), Faseeh offers the next one. As you get used to a shape, its starters shrink and then fade to dots.
 
 The three dots at the bottom-left fill as you finish talks — aim for **three a day**.
+
+---
+
+## Today: your daily set 🎯
+
+Tap the **target** icon. Today shows:
+
+- **The daily set** — three moves, about 5 minutes: **Voice** (one line, measured on
+  your phone), **Talk** (a framework talk), and a **Scene** (a short role-play).
+  Tap **Continue** for the next one.
+- **Today's mission** — one small thing to try in real life, like “answer first in your
+  next meeting”. Tomorrow it asks whether you did it.
+- **Your skills** — eight skills, four dots each. Dots fill as you do the drills well.
+  Connect skills open one after another.
+- **Then and now** — record a one-minute intro on Day 1, record it again later, and
+  compare the numbers and the sound. It stays on your phone.
+
+**Voice drills.** Say the line, tap to stop. Your phone checks your **melody** (how much
+your voice rises and falls), a **pause** before the key word, and whether your
+**ending** lands down. No AI, nothing uploaded.
+
+**Scenes.** A character says something (you hear it). Tap to reply out loud, tap to
+stop. The coach checks the skill (for example: did you sum up what they said?), tells
+you how you sounded, and gives one hint. Try again, or hear a strong reply.
+
+## The coach ✨
+
+After a Talk round, tap **Coach this talk**. In a few seconds you get **one hint** to find
+your own mistake, the fix if you want it, one better phrase, and a note on your voice.
+Then **Again · fix it** to say it again using the fix, or **Hear it better** to hear a
+cleaner version you can copy. The coach is part of the trial and Premium, a few times
+a day. It can be wrong; tap “I didn't say that” if it misheard you.
 
 ---
 

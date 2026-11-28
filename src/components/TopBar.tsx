@@ -1,6 +1,6 @@
 'use client';
 
-import { Type, Zap, MessageCircle, BarChart3, SlidersHorizontal, Info, Languages } from 'lucide-react';
+import { Type, Zap, MessageCircle, Target, SlidersHorizontal, Info, Languages } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getAllLanguages } from '../lib/languages/registry';
 import type { LanguageCode } from '../lib/languages/registry';
@@ -11,7 +11,7 @@ const NAV_ITEMS = [
   { id: 'words',    Icon: Type              },
   { id: 'twisters', Icon: Zap               },
   { id: 'talk',     Icon: MessageCircle     },
-  { id: 'practice', Icon: BarChart3         },
+  { id: 'practice', Icon: Target            },
   { id: 'settings', Icon: SlidersHorizontal },
   { id: 'about',    Icon: Info              },
 ];

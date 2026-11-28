@@ -11,10 +11,12 @@ Guidance for AI assistants working in this repository.
 
 ## What this is
 
-"Faseeh" is a minimalist, mobile-first **speech & voice-coaching web app**. The
-core interaction is tap-anywhere: each tap generates new practice content. It has
-three content modes plus voice recording, multi-language support, and a
-privacy-light analytics backend with an admin dashboard.
+"Faseeh" is a minimalist, mobile-first **communication gym**: daily speaking practice
+that trains voice, structure and real conversations. The core interaction is
+tap-anywhere: each tap generates new practice content. It has three content modes, a
+**Today** screen (daily set, skill map, missions, voice drills, role-play scenes, Day-1
+intro), an AI coach on **Gemini**, multi-language support (EN/AR), and a privacy-light
+analytics backend with an admin dashboard.
 
 The three content modes (`contentMode` in `src/App.tsx`):
 
@@ -70,7 +72,7 @@ Server code lives only in the API route handlers under `src/app/api/`.
 
 ### Key files
 
-- `src/App.tsx` — the entire UI orchestrator (~870 lines). Holds all top-level state,
+- `src/App.tsx` — the entire UI orchestrator (~950 lines). Holds all top-level state,
   the tap/swipe/hold/pull gesture handling, mode switching, word history, and renders
   every screen and overlay. Most feature work touches this file.
 - `src/app/layout.tsx` — root layout + metadata. `src/app/page.tsx` — entry wrapper.
@@ -78,7 +80,8 @@ Server code lives only in the API route handlers under `src/app/api/`.
 - `src/components/` — presentational components (TopBar, WordItem, TwisterItem,
   TalkStage, RecordingArea, overlays, settings/about/admin screens, etc.).
 - `src/hooks/` — `useLocalStorage` (+ Bool/Str variants), `useVoiceRecognition`,
-  `useRecordings`, `useTalk`, `useTalkProgress`, `useLongPress`.
+  `useRecordings`, `useTalk`, `useTalkProgress`, `useCoach`, `useGym`, `useRecorder`,
+  `useLongPress`.
 - `src/lib/` — non-React logic: content data, audio players, analytics client, utils.
 - `src/contexts/LanguageContext.tsx` — language provider + `useLanguage()` hook.
 - `src/types/` — shared types (`WordEntry`, etc.) and `speech.d.ts` (Web Speech API
@@ -143,13 +146,62 @@ active language persists in `localStorage` under `language`. Document direction
 - Gestures (in `App.tsx`): tap = new word; hold = talk; slide up while holding = lock
   (Done ends it); holding again from a result = Again round.
 
+### Communication gym (Today)
+
+The Today screen (`TodayScreen.tsx`, top-bar target icon, panel id `practice`) runs a
+daily set of three moves: **Voice** (`VoiceDrill.tsx`), **Talk** (Talk mode) and
+**Scene** (`ScenePanel.tsx`), plus one real-life **mission** (if-then plan; the next
+day asks "did you do it?"), the **skill map** and **Then and now** (`IntroPanel.tsx`).
+
+- `src/lib/gym.ts` — eight skills in three groups (Sound: voice, sounds; Shape: answer,
+  story; Connect: listen, converse, persuade, hard), level thresholds (levels unlock by
+  passes/good rounds, not time), Connect skills open in order, voice-drill lines and pass
+  rules (melody ≥ 3 st, a 0.5–1.6 s pause, ending falls ≥ 2 st), missions.
+- `src/hooks/useGym.ts` — per-device progress in `localStorage` (`gym`): start day,
+  today's set, voice/scene counters, missions, intro numbers. Talk's good rounds come
+  from `useTalkProgress`.
+- `src/hooks/useRecorder.ts` + `RecordButton.tsx` — tap-to-start/stop recorder for the
+  gym screens (Talk keeps hold-to-talk in `App.tsx`).
+- Scenes: content in `src/lib/scenes-data.json` (8 scenes, EN + AR, checks per scene),
+  typed in `src/lib/scenes.ts`; character lines are pre-generated WAVs in
+  `public/scenes/<id>-<lang>.wav` (`scripts/generate-scene-audio.mjs`). If the AI judge
+  is unavailable (free plan, cap, outage) the user checks themselves.
+- Intro audio is kept only on the device (IndexedDB, `src/lib/introStore.ts`).
+
+### Speech meter (on the phone)
+
+`src/lib/speechMeter.ts` measures every recording without AI: voiced frames, pauses
+(short 0.4–2 s, long 2 s+, list), syllable peaks (pace estimate), and after the round,
+from a kept 16 kHz copy, **pitch** → melody (SD in semitones around the speaker's
+median; ~2 flat, 3+ lively), range and phrase ending; `wav()` gives the clip for the AI.
+Talk results show time, words/min, pauses/min and melody.
+
+### AI coach (Gemini)
+
+- Server-only client `src/lib/gemini.ts` (REST, `GEMINI_API_KEY`, busy-model fallback).
+  Defaults: `gemini-3.5-flash-lite` for coach and judge (≈2 s on a 30 s clip),
+  `gemini-3.8-flash-lite-tts` for speech.
+- Routes: `POST /api/ai/coach` (Talk round audio → transcript, one hint without the
+  answer, fix, better phrase, delivery note, better version), `POST /api/ai/scene`
+  (scene reply → checks, tone, hint, model reply), `POST /api/ai/speak` (text → WAV).
+- `src/lib/aiAccess.ts` gates every call: signed in, on trial or premium, and under the
+  per-user daily cap in `AI_DAILY_LIMITS` (`billing.ts`: coach 3, scene 5, speak 1),
+  claimed atomically in the `ai_usage` table and released if Gemini fails.
+  `AI_DEV_BYPASS_AUTH=1` skips this in non-production builds only (local testing).
+- Client: `src/lib/ai.ts` (base64 upload, `playModelAnswer` with browser-voice
+  fallback), `src/hooks/useCoach.ts`, shared types in `src/lib/aiTypes.ts`.
+- Talk flow: result → **Coach this talk** → hint → Show fix → **Again · fix it** (same
+  length, fix shown) or faster Again; **Hear it better** plays the cleaner version.
+- Claude is not used here; the owner chose Gemini.
+
 ### State & persistence
 
 User preferences and last-shown content persist to `localStorage` through the typed
 hooks in `src/hooks/useLocalStorage.ts` (keys like `maxWords`, `fontSize`,
 `timerDuration`, `timerEnabled`, `twisterMode`, `talkMode`, `centeredWord`,
 `language`, `lastTwisterId`, `lastWordText`, `twisterOrder_<lang>`, `isAdmin`,
-`talkProgress`, `lastTalkWords`, `talkMicReady`, `freeUsage`). Word
+`talkProgress`, `lastTalkWords`, `talkMicReady`, `freeUsage`, `gym`). The Day-1 intro
+audio lives in IndexedDB (`faseeh` / `intro`). Word
 history (for back navigation) is kept in refs in `App.tsx`, capped at 20 entries.
 
 ## Backend & analytics
@@ -167,7 +219,10 @@ A first-party analytics pipeline (no third-party tracker), built on Supabase:
    `pageview`, `session_start`, `session_end`, `word_generated`, `twister_generated`,
    `mode_changed`, `recording_started`, `recording_stopped`, `setting_changed`,
    `talk_started`, `talk_finished` (`{ shape, round, duration_ms, wpm, long_pauses, … }`),
-   `talk_again`, `talk_shape_changed`, etc. `word_generated`/`twister_generated` carry
+   `talk_again`, `talk_shape_changed`, `coach_requested` / `coach_shown` /
+   `coach_failed` / `coach_flagged` / `coach_hear_better`, `voice_drill`,
+   `scene_judged` / `scene_failed`, `intro_recorded`, `move_started`,
+   `skill_opened`, `mission_answered`, etc. `word_generated`/`twister_generated` carry
    `{ mode, language }` props (Talk words use `mode: 'talk'`).
 2. **Ingest** — `src/app/api/track/route.ts` (`runtime = 'nodejs'`) parses the
    user-agent and Vercel geo headers, then writes to the `events` table (incl. `language`,
@@ -204,7 +259,7 @@ Supabase Postgres. Raw-SQL analytics queries use the `postgres` (porsager) drive
 'require' })`); throws at import if `SUPABASE_DB_URL` is unset. It connects as the
 `postgres` owner, which **bypasses RLS** for ingest/admin queries. Tables: `profiles`
 (1:1 with `auth.users`, auto-created by a `handle_new_user` trigger), `events`,
-`sessions`, `daily_stats`, plus billing: `subscriptions` (select-own), `payments`
+`sessions`, `daily_stats`, `ai_usage` (per-user daily AI caps), plus billing: `subscriptions` (select-own), `payments`
 (Paymob ledger, dormant), `subscription_requests` (select-own; manual-payment reviews).
 RLS is enabled on all (analytics tables have no client-facing policies). Payment
 screenshots live in the private `payment-proofs` Storage bucket (service-key only). Schema lives in **Supabase CLI migrations** under `supabase/migrations/` — apply
@@ -225,8 +280,11 @@ See `.env.example`. The variables the code expects:
   Optional; defaults to the owner email in `src/lib/admin.ts`.
 - `NEXT_PUBLIC_PAYMENT_WALLET_NUMBER` — wallet number shown verbatim on the paywall
   for manual InstaPay / Vodafone Cash payments.
-- `GEMINI_API_KEY` or `GEMINI_API_KEYS` (comma-separated) — only for the local audio
-  generation scripts, not the app runtime.
+- `GEMINI_API_KEY` — the AI coach at runtime (server-side only) and the audio scripts.
+  Use a paid-tier key in production (the free tier may use requests for training).
+  `GEMINI_API_KEYS` (comma-separated) rotates keys in the scripts only. Optional:
+  `GEMINI_COACH_MODEL`, `GEMINI_JUDGE_MODEL`, `GEMINI_TTS_MODEL`, and
+  `AI_DEV_BYPASS_AUTH=1` for local testing.
 
 Secrets are gitignored (`.env*` except `.env.example`).
 
@@ -237,6 +295,8 @@ Flash TTS (run manually, not part of build):
 
 - `generate-audio.mjs` — English twisters → `public/twisters/`.
 - `generate-arabic-twisters-audio.mjs` — Arabic twisters.
+- `generate-scene-audio.mjs` — role-play character lines → `public/scenes/`. Stops
+  when a model's daily quota is used up; rerun later or with `GEMINI_TTS_MODEL=…`.
 - `test-tts.js` — single-file smoke test.
 
 Typical use: `GEMINI_API_KEY=... node scripts/generate-audio.mjs [--only NNN] [--force]`.

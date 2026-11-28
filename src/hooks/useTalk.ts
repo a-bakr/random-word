@@ -319,6 +319,8 @@ export function useTalk(lang: LanguageConfig) {
     micReady,
     cue: cueLevel(progress.roundsOn(shape)),
     dailyCount: progress.dailyCount,
+    /** Good rounds per shape (feeds the skill map). */
+    good: progress.good,
     offerShape,
     canStepForward,
     level: () => meterRef.current?.level() ?? 0,

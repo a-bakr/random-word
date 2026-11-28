@@ -34,7 +34,13 @@ import { HintOverlay } from './components/HintOverlay';
 import { TimerBar } from './components/TimerBar';
 import { SettingsScreen } from './components/SettingsScreen';
 import { AboutScreen } from './components/AboutScreen';
-import { PracticeScreen } from './components/PracticeScreen';
+import { TodayScreen, type Move } from './components/TodayScreen';
+import { VoiceDrill } from './components/VoiceDrill';
+import { ScenePanel } from './components/ScenePanel';
+import { IntroPanel } from './components/IntroPanel';
+import { useGym } from './hooks/useGym';
+import { SHAPE_SKILL, type SkillId } from './lib/gym';
+import type { ConnectSkill } from './lib/scenes';
 import { PaywallScreen } from './components/PaywallScreen';
 import { LoginScreen } from './components/LoginScreen';
 import { Onboarding } from './components/Onboarding';
@@ -62,13 +68,15 @@ export default function App() {
   const [timerKey, setTimerKey] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [isTwisterPlaying, setIsTwisterPlaying] = useState(false);
-  const [panel, setPanel] = useState<'settings' | 'about' | 'practice' | 'paywall' | null>(null);
+  const [panel, setPanel] = useState<'settings' | 'about' | 'practice' | 'paywall' | 'voice' | 'scene' | 'intro' | null>(null);
+  const [sceneSkill, setSceneSkill] = useState<ConnectSkill>('listen');
   // Where the paywall was opened from, so its back arrow returns there
   // ('settings' → back to Settings; 'app' → back to the practice screen).
   const [paywallFrom, setPaywallFrom] = useState<'settings' | 'app'>('app');
   const [onboarded, setOnboarded] = useLocalStorageBool('onboarded', false);
 
-  const mode: AppMode = panel ?? contentMode;
+  // Gym screens (voice drill, scene, intro) belong to Today in the top bar.
+  const mode: AppMode = panel === 'voice' || panel === 'scene' || panel === 'intro' ? 'practice' : panel ?? contentMode;
 
   const { lang } = useLanguage();
   const auth = useSupabaseUser();
@@ -85,6 +93,7 @@ export default function App() {
 
   const activeTwisters = lang.twisters ?? englishTwisters;
   const talk = useTalk(lang);
+  const gym = useGym(talk.good, talk.dailyCount > 0);
   const coach = useCoach();
   // The coach's fix, shown during an "Again · fix it" round.
   const [fixNote, setFixNote] = useState<string | null>(null);
@@ -346,6 +355,7 @@ export default function App() {
       if (!next) return;
       track('twister_generated', { id: next.id, mode: 'twisters', language: lang.code });
       countersRef.current.twisters++;
+      gym.addSound();
       langTwisterCacheRef.current = { [lang.code]: next.id };
       setLastTwisterId(next.id);
       setTwister({ entry: next, key: Date.now() });
@@ -520,6 +530,31 @@ export default function App() {
     setLastWordText(word);
     setWords([entry]);
     setHasClicked(true);
+  };
+
+  const goTalk = (shapeFor?: 'answer' | 'story') => {
+    setPanel(null);
+    stopTwister();
+    setIsTalkMode(true);
+    setIsTwisterMode(false);
+    if (shapeFor && SHAPE_SKILL[talk.shape] !== shapeFor) talk.cycleShape(shapeFor === 'story' ? 'story' : 'point');
+  };
+
+  /** Today → one move of the daily set. */
+  const startMove = (move: Move) => {
+    track('move_started', { move, language: lang.code });
+    if (move === 'voice') setPanel('voice');
+    else if (move === 'talk') goTalk();
+    else { setSceneSkill(gym.sceneSkill); setPanel('scene'); }
+  };
+
+  /** Today → practise one skill from the map. */
+  const practiseSkill = (skill: SkillId) => {
+    track('skill_opened', { skill, language: lang.code });
+    if (skill === 'voice') setPanel('voice');
+    else if (skill === 'sounds') { setPanel(null); setIsTwisterMode(true); setIsTalkMode(false); }
+    else if (skill === 'answer' || skill === 'story') goTalk(skill);
+    else { setSceneSkill(skill); setPanel('scene'); }
   };
 
   // Onboarding drives the live mode behind its card. Switches mode + seeds preview
@@ -893,7 +928,20 @@ export default function App() {
 
       {panel === 'about' && <AboutScreen />}
 
-      {panel === 'practice' && <PracticeScreen recordings={rec.recordings} />}
+      {panel === 'practice' && (
+        <TodayScreen
+          gym={gym}
+          recordings={rec.recordings}
+          onStart={startMove}
+          onSkill={practiseSkill}
+          onIntro={() => setPanel('intro')}
+        />
+      )}
+      {panel === 'voice' && <VoiceDrill gym={gym} onBack={() => setPanel('practice')} onNext={() => setPanel('practice')} />}
+      {panel === 'scene' && (
+        <ScenePanel key={sceneSkill} gym={gym} skill={sceneSkill} onBack={() => setPanel('practice')} onUpgrade={() => openPaywall('app')} />
+      )}
+      {panel === 'intro' && <IntroPanel gym={gym} onBack={() => setPanel('practice')} />}
 
       <AnimatePresence>
         {panel === 'paywall' && (
