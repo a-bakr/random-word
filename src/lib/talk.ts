@@ -29,8 +29,8 @@ export const SHAPES: Record<ShapeId, ShapeDef> = {
   bridge: { seconds: 20, weights: [1],             difficulty: ['easy'],           words: 2 },
 };
 
-/** Rounds on a shape before the next shape is offered. */
-export const OFFER_AFTER = 5;
+/** Good rounds (at most one long pause) on a shape before the next shape is offered. */
+export const OFFER_AFTER = 3;
 
 /** A round shorter than this is treated as an accidental hold and discarded. */
 export const MIN_ROUND_MS = 1200;

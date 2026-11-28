@@ -65,3 +65,15 @@ export function resolveTier(createdAt: string | undefined, isPremium: boolean, n
   if (trialDaysLeft(createdAt, now) > 0) return 'trial';
   return 'free';
 }
+
+// ── AI coach (Gemini) ────────────────────────────────────────────────────────
+// Server-enforced per-user daily caps (table `ai_usage`, checked in
+// src/lib/aiAccess.ts). Sized so a user at the cap costs about $0.50/month at
+// Gemini's 2027 prices, under the ~$0.60 plan price. Trial users get the same caps.
+export type AiKind = 'coach' | 'scene' | 'speak';
+
+export const AI_DAILY_LIMITS: Record<AiKind, number> = {
+  coach: 3,  // coached Talk rounds (audio → hint, fix, better phrase)
+  scene: 5,  // judged role-play replies (about one scene with retries)
+  speak: 1,  // spoken model answers (TTS); beyond this the browser voice is used
+};

@@ -12,7 +12,7 @@ import {
   nextShape,
   type ShapeId,
 } from '../lib/talk';
-import { createSpeechMeter, wordsPerMinute, type SpeechMeter } from '../lib/speechMeter';
+import { createSpeechMeter, wordsPerMinute, pausesPerMinute, type SpeechMeter } from '../lib/speechMeter';
 import { useTalkProgress } from './useTalkProgress';
 import { track } from '../lib/track';
 
@@ -25,13 +25,22 @@ export interface TalkResult {
   durationMs: number;
   wpm: number | null;
   estimated: boolean;
+  /** Long (2s+) pauses. */
   pauses: number;
+  /** Pauses of 0.4s+ per minute of speech. */
+  pausesPerMin: number | null;
+  /** Pitch spread in semitones around your own median (higher = livelier). */
+  melody: number | null;
   transcript: string;
   recordingId: number | null;
+  /** True for an "Again · fix it" round (same time, fix the coach's point). */
+  fix: boolean;
   /** Change vs. the previous round on the same word (round 2+ only). */
-  delta: { wpm: number | null; pauses: number } | null;
+  delta: { wpm: number | null; pauses: number; pausesPerMin: number | null; melody: number | null } | null;
   cheer: 'faster' | 'smoother' | 'keepGoing' | null;
 }
+
+type RoundStats = { wpm: number | null; pauses: number; pausesPerMin: number | null; melody: number | null };
 
 const LAST_KEY = 'lastTalkWords';
 const MIC_KEY = 'talkMicReady';
@@ -62,7 +71,11 @@ export function useTalk(lang: LanguageConfig) {
   // Live-round facts kept in refs: `finish` can run before React re-renders after `begin`.
   const liveRoundRef = useRef(1);
   const resumeRoundRef = useRef<number | null>(null);
-  const lastStatsRef = useRef<{ wpm: number | null; pauses: number } | null>(null);
+  const lastStatsRef = useRef<RoundStats | null>(null);
+  const wavRef = useRef<Blob | null>(null);
+  // "Again · fix it": same length as the last round, to fix one thing (accuracy) rather
+  // than go faster (fluency).
+  const [fixSeconds, setFixSeconds] = useState<number | null>(null);
   const historyRef = useRef<string[][]>([]);
   const posRef = useRef(-1);
   const langCacheRef = useRef<Record<string, string[]>>({});
@@ -96,6 +109,7 @@ export function useTalk(lang: LanguageConfig) {
     setPhase('idle');
     setRound(1);
     setResult(null);
+    setFixSeconds(null);
     lastStatsRef.current = null;
     langCacheRef.current = { [lang.code]: words };
     try { localStorage.setItem(LAST_KEY, JSON.stringify({ lang: lang.code, words })); } catch { /* ignore */ }
@@ -172,6 +186,7 @@ export function useTalk(lang: LanguageConfig) {
     setPhase('idle');
     setRound(1);
     setResult(null);
+    setFixSeconds(null);
     lastStatsRef.current = null;
   };
 
@@ -217,18 +232,23 @@ export function useTalk(lang: LanguageConfig) {
 
     const pace = wordsPerMinute(m, transcript, lang.syllablesPerWord);
     const wpm = pace?.wpm ?? null;
+    const ppm = pausesPerMinute(m);
     const prev = round > 1 ? lastStatsRef.current : null;
+    const diff = (a: number | null, b: number | null) => (a != null && b != null ? Math.round((a - b) * 10) / 10 : null);
     const delta = prev
-      ? { wpm: wpm != null && prev.wpm != null ? wpm - prev.wpm : null, pauses: m.longPauses - prev.pauses }
+      ? { wpm: diff(wpm, prev.wpm), pauses: m.longPauses - prev.pauses, pausesPerMin: diff(ppm, prev.pausesPerMin), melody: diff(m.melody, prev.melody) }
       : null;
     let cheer: TalkResult['cheer'] = null;
     if (delta) {
-      if (delta.wpm != null && delta.wpm >= 5 && delta.pauses <= 0) cheer = 'faster';
-      else if (delta.pauses < 0) cheer = 'smoother';
+      const fewerPauses = (delta.pausesPerMin ?? delta.pauses) < 0;
+      if (delta.wpm != null && delta.wpm >= 5 && !(delta.pausesPerMin != null && delta.pausesPerMin > 0)) cheer = 'faster';
+      else if (fewerPauses) cheer = 'smoother';
       else cheer = 'keepGoing';
     }
 
-    const seconds = roundSeconds(shape, round);
+    const fix = fixSeconds != null;
+    const seconds = fixSeconds ?? roundSeconds(shape, round);
+    wavRef.current = meter.wav();
     setResult({
       round,
       seconds,
@@ -236,22 +256,30 @@ export function useTalk(lang: LanguageConfig) {
       wpm,
       estimated: pace?.estimated ?? false,
       pauses: m.longPauses,
+      pausesPerMin: ppm,
+      melody: m.melody,
       transcript: transcript.trim(),
       recordingId: null,
+      fix,
       delta,
       cheer,
     });
     setPhase('result');
-    lastStatsRef.current = { wpm, pauses: m.longPauses };
-    progress.recordRound(shape);
+    setFixSeconds(null);
+    lastStatsRef.current = { wpm, pauses: m.longPauses, pausesPerMin: ppm, melody: m.melody };
+    // A "good" round (at most one long pause) counts toward unlocking the next shape.
+    progress.recordRound(shape, m.longPauses <= 1);
     track('talk_finished', {
       shape,
       round,
+      fix,
       target_s: seconds,
       duration_ms: Math.round(m.durationMs),
       wpm,
       wpm_estimated: pace?.estimated ?? null,
       long_pauses: m.longPauses,
+      pauses_per_min: ppm,
+      melody: m.melody,
       heard_voice: m.heardVoice,
       language: lang.code,
     });
@@ -261,16 +289,19 @@ export function useTalk(lang: LanguageConfig) {
   const attachRecording = (id: number) =>
     setResult(r => (r && r.recordingId == null ? { ...r, recordingId: id } : r));
 
-  const again = () => {
+  /** Again: faster by default; `fix` keeps the same time so you can fix one thing. */
+  const again = (opts?: { fix?: boolean }) => {
     if (!result) return;
     setRound(result.round + 1);
+    setFixSeconds(opts?.fix ? result.seconds : null);
     setPhase('idle');
-    track('talk_again', { shape, round: result.round + 1, language: lang.code });
+    track('talk_again', { shape, round: result.round + 1, fix: !!opts?.fix, language: lang.code });
   };
 
+  // The next shape unlocks by skill: enough good rounds (≤1 long pause), not just time spent.
   const next = nextShape(shape);
   const offerShape =
-    phase === 'idle' && round === 1 && next && progress.roundsOn(shape) >= OFFER_AFTER && progress.roundsOn(next) === 0
+    phase === 'idle' && round === 1 && next && progress.goodOn(shape) >= OFFER_AFTER && progress.roundsOn(next) === 0
       ? next
       : null;
 
@@ -279,7 +310,8 @@ export function useTalk(lang: LanguageConfig) {
     shape,
     phase,
     round,
-    seconds: roundSeconds(shape, round),
+    seconds: fixSeconds ?? roundSeconds(shape, round),
+    fixing: fixSeconds != null,
     startedAt,
     locked,
     result,
@@ -291,6 +323,8 @@ export function useTalk(lang: LanguageConfig) {
     canStepForward,
     level: () => meterRef.current?.level() ?? 0,
     isLive: () => meterRef.current != null,
+    /** The last round's audio (16 kHz WAV) for the AI coach. */
+    lastWav: () => wavRef.current,
     ensureWord,
     newWord,
     goBack,

@@ -1,0 +1,242 @@
+{
+  "starters": {
+    "en": {
+      "listen": ["So what I'm hearing is…", "It sounds like you feel…", "Did I get that right?"],
+      "converse": ["That sounds…", "What was it like…?", "I actually…"],
+      "persuade": ["The problem is…", "I hear you about…", "Imagine…", "Can we…?"],
+      "hard": ["In this morning's meeting…", "I noticed…", "The effect was…", "What was going on for you?"]
+    },
+    "ar": {
+      "listen": ["إذا فهمتك صح…", "يبدو أنك تشعر بـ…", "هل فهمتك جيداً؟"],
+      "converse": ["يبدو هذا…", "كيف كان…؟", "أنا أيضاً…"],
+      "persuade": ["المشكلة أن…", "أفهم قلقك بشأن…", "تخيّل…", "هل نبدأ بـ…؟"],
+      "hard": ["في اجتماع اليوم…", "لاحظت أنك…", "وكان الأثر…", "ما رأيك أنت؟"]
+    }
+  },
+  "scenes": [
+    {
+      "id": "listen-sara",
+      "skill": "listen",
+      "voice": "Aoede",
+      "style": "Say this tired and a little hurt, like a teammate venting quietly",
+      "en": {
+        "who": "Sara · teammate",
+        "line": "Honestly, I'm exhausted. I stayed late three nights this week fixing the client's bugs, and in today's meeting nobody even mentioned it.",
+        "task": "Loop it: say back what she said and how she feels, then check you got it.",
+        "checks": [
+          { "id": "facts", "label": "Her facts", "rule": "Restates her key facts in their own words: late nights fixing the client's bugs, and it was not mentioned in the meeting." },
+          { "id": "feeling", "label": "Her feeling", "rule": "Names her feeling tentatively (tired, exhausted, unappreciated, overlooked)." },
+          { "id": "noAdvice", "label": "No advice", "rule": "Does NOT jump to advice or solutions yet." },
+          { "id": "check", "label": "Checks", "rule": "Ends by checking understanding, e.g. 'Did I get that right?'" }
+        ]
+      },
+      "ar": {
+        "who": "سارة · زميلة",
+        "line": "بصراحة أنا مُنهَكة. بقيت حتى وقت متأخر ثلاث ليالٍ هذا الأسبوع أصلح أخطاء العميل، وفي اجتماع اليوم لم يذكر أحدٌ ذلك أصلاً.",
+        "task": "أعِد صياغة ما قالته وما تشعر به، ثم تأكّد أنك فهمت.",
+        "checks": [
+          { "id": "facts", "label": "الوقائع", "rule": "يعيد الوقائع بكلماته: السهر لإصلاح أخطاء العميل، وعدم ذكر ذلك في الاجتماع." },
+          { "id": "feeling", "label": "الشعور", "rule": "يسمّي شعورها بلطف (الإرهاق، عدم التقدير)." },
+          { "id": "noAdvice", "label": "بلا نصائح", "rule": "لا يقفز إلى النصائح أو الحلول بعد." },
+          { "id": "check", "label": "التأكّد", "rule": "ينهي بسؤال للتأكد من الفهم." }
+        ]
+      }
+    },
+    {
+      "id": "listen-omar",
+      "skill": "listen",
+      "voice": "Charon",
+      "style": "Say this as a polite but worried client",
+      "en": {
+        "who": "Omar · client",
+        "line": "We like the design, but the launch date worries us. Our sales team needs two weeks of training, and the schedule only gives them three days.",
+        "task": "Loop it: say back his concern before you answer anything.",
+        "checks": [
+          { "id": "facts", "label": "His facts", "rule": "Restates: likes the design, launch date is the issue, sales needs two weeks of training but gets three days." },
+          { "id": "feeling", "label": "His concern", "rule": "Names the worry or concern tentatively." },
+          { "id": "noAdvice", "label": "No fix yet", "rule": "Does NOT promise or propose a solution yet." },
+          { "id": "check", "label": "Checks", "rule": "Ends by checking understanding." }
+        ]
+      },
+      "ar": {
+        "who": "عمر · عميل",
+        "line": "أعجبنا التصميم، لكن موعد الإطلاق يقلقنا. فريق المبيعات يحتاج أسبوعين من التدريب، والجدول يعطيهم ثلاثة أيام فقط.",
+        "task": "أعِد صياغة قلقه قبل أن تجيب بأي شيء.",
+        "checks": [
+          { "id": "facts", "label": "الوقائع", "rule": "يعيد: التصميم جيد، المشكلة في موعد الإطلاق، المبيعات تحتاج أسبوعين وتحصل على ثلاثة أيام." },
+          { "id": "feeling", "label": "القلق", "rule": "يسمّي القلق بلطف." },
+          { "id": "noAdvice", "label": "بلا حلول بعد", "rule": "لا يَعِد ولا يقترح حلاً بعد." },
+          { "id": "check", "label": "التأكّد", "rule": "ينهي بسؤال للتأكد من الفهم." }
+        ]
+      }
+    },
+    {
+      "id": "converse-mona",
+      "skill": "converse",
+      "voice": "Leda",
+      "style": "Say this cheerfully, like a new colleague chatting at the coffee machine",
+      "en": {
+        "who": "Mona · new colleague",
+        "line": "I just got back from a weekend in Alexandria. First time in years!",
+        "task": "Keep it going: ask a real follow-up and share a little about you.",
+        "checks": [
+          { "id": "followUp", "label": "Follow-up", "rule": "Asks a follow-up question about HER trip specifically (not a new topic)." },
+          { "id": "open", "label": "Open question", "rule": "The question is open (what, how, why), not yes/no." },
+          { "id": "reveal", "label": "Shares", "rule": "Shares something small about themselves." },
+          { "id": "warm", "label": "Warm", "rule": "Sounds friendly and interested." }
+        ]
+      },
+      "ar": {
+        "who": "منى · زميلة جديدة",
+        "line": "رجعت للتو من عطلة نهاية أسبوع في الإسكندرية. أول مرة منذ سنوات!",
+        "task": "حافظ على الحديث: اسأل سؤال متابعة حقيقي وشارك شيئاً عنك.",
+        "checks": [
+          { "id": "followUp", "label": "متابعة", "rule": "يسأل سؤال متابعة عن رحلتها هي (لا موضوعاً جديداً)." },
+          { "id": "open", "label": "سؤال مفتوح", "rule": "السؤال مفتوح (ماذا، كيف، لماذا)، ليس نعم/لا." },
+          { "id": "reveal", "label": "يشارك", "rule": "يشارك شيئاً بسيطاً عن نفسه." },
+          { "id": "warm", "label": "دافئ", "rule": "يبدو ودوداً ومهتماً." }
+        ]
+      }
+    },
+    {
+      "id": "converse-karim",
+      "skill": "converse",
+      "voice": "Puck",
+      "style": "Say this casually with a small laugh, like someone at a conference",
+      "en": {
+        "who": "Karim · at a conference",
+        "line": "I work in logistics, mostly warehouses. It's less boring than it sounds, I promise.",
+        "task": "Keep it going: be curious about what he said.",
+        "checks": [
+          { "id": "followUp", "label": "Follow-up", "rule": "Follows up on what he said (logistics, warehouses, why it's not boring)." },
+          { "id": "open", "label": "Open question", "rule": "Asks an open question, not yes/no." },
+          { "id": "reveal", "label": "Shares", "rule": "Shares something small about themselves." },
+          { "id": "warm", "label": "Warm", "rule": "Sounds friendly; maybe picks up his joke." }
+        ]
+      },
+      "ar": {
+        "who": "كريم · في مؤتمر",
+        "line": "أعمل في اللوجستيات، غالباً في المخازن. أعدك أنها أقل مللاً مما تبدو.",
+        "task": "حافظ على الحديث: كن فضولياً بشأن ما قاله.",
+        "checks": [
+          { "id": "followUp", "label": "متابعة", "rule": "يتابع ما قاله (اللوجستيات، المخازن، لماذا ليست مملة)." },
+          { "id": "open", "label": "سؤال مفتوح", "rule": "يسأل سؤالاً مفتوحاً، ليس نعم/لا." },
+          { "id": "reveal", "label": "يشارك", "rule": "يشارك شيئاً بسيطاً عن نفسه." },
+          { "id": "warm", "label": "دافئ", "rule": "يبدو ودوداً، وربما يتفاعل مع دعابته." }
+        ]
+      }
+    },
+    {
+      "id": "persuade-tool",
+      "skill": "persuade",
+      "voice": "Orus",
+      "style": "Say this as a sceptical but fair manager",
+      "en": {
+        "who": "Your manager",
+        "line": "I'm not sure we need a new tool. The team already knows the old one, and training takes time.",
+        "task": "Win them over: the need, answer the worry, the result, a clear ask.",
+        "checks": [
+          { "id": "need", "label": "The need", "rule": "States the problem the new tool solves." },
+          { "id": "objection", "label": "Answers the worry", "rule": "Names and answers the worry about training time." },
+          { "id": "picture", "label": "The result", "rule": "Paints a concrete picture of the result or benefit." },
+          { "id": "ask", "label": "Clear ask", "rule": "Ends with a specific, small ask or next step." }
+        ]
+      },
+      "ar": {
+        "who": "مديرك",
+        "line": "لست متأكداً أننا نحتاج أداة جديدة. الفريق يعرف الأداة القديمة، والتدريب يأخذ وقتاً.",
+        "task": "أقنعه: الحاجة، الرد على القلق، النتيجة، طلب واضح.",
+        "checks": [
+          { "id": "need", "label": "الحاجة", "rule": "يذكر المشكلة التي تحلّها الأداة الجديدة." },
+          { "id": "objection", "label": "يرد على القلق", "rule": "يسمّي القلق بشأن وقت التدريب ويرد عليه." },
+          { "id": "picture", "label": "النتيجة", "rule": "يرسم صورة ملموسة للنتيجة أو الفائدة." },
+          { "id": "ask", "label": "طلب واضح", "rule": "ينهي بطلب محدد وصغير أو خطوة تالية." }
+        ]
+      }
+    },
+    {
+      "id": "persuade-run",
+      "skill": "persuade",
+      "voice": "Fenrir",
+      "style": "Say this laughing nervously, like a friend making excuses",
+      "en": {
+        "who": "A friend",
+        "line": "Run a 5K with you? I haven't run in years. I'll embarrass myself.",
+        "task": "Win them over: why it's good for them, answer the worry, a small first step.",
+        "checks": [
+          { "id": "need", "label": "Why it helps", "rule": "Says why it would be good for them, in their terms." },
+          { "id": "objection", "label": "Answers the worry", "rule": "Answers the worry about embarrassment or fitness kindly." },
+          { "id": "picture", "label": "The picture", "rule": "Paints a concrete, positive picture." },
+          { "id": "ask", "label": "Small ask", "rule": "Ends with a small, specific first step." }
+        ]
+      },
+      "ar": {
+        "who": "صديق",
+        "line": "أجري معك خمسة كيلومترات؟ لم أجرِ منذ سنوات. سأُحرج نفسي.",
+        "task": "أقنعه: لماذا هذا مفيد له، رُدّ على قلقه، وخطوة أولى صغيرة.",
+        "checks": [
+          { "id": "need", "label": "لماذا يفيده", "rule": "يقول لماذا سيفيده ذلك، بلغته هو." },
+          { "id": "objection", "label": "يرد على القلق", "rule": "يرد بلطف على القلق من الإحراج أو اللياقة." },
+          { "id": "picture", "label": "الصورة", "rule": "يرسم صورة إيجابية ملموسة." },
+          { "id": "ask", "label": "طلب صغير", "rule": "ينهي بخطوة أولى صغيرة ومحددة." }
+        ]
+      }
+    },
+    {
+      "id": "hard-report",
+      "skill": "hard",
+      "voice": "Kore",
+      "style": "Say this as a slightly frustrated manager",
+      "en": {
+        "who": "Your manager",
+        "line": "The client just called. They're upset the report is late. What happened?",
+        "task": "Acknowledge, own your part, answer, then the next step.",
+        "checks": [
+          { "id": "acknowledge", "label": "Acknowledge", "rule": "Acknowledges the client's (and manager's) frustration first." },
+          { "id": "own", "label": "Own it", "rule": "Owns their part without blaming others." },
+          { "id": "answer", "label": "Answer", "rule": "Briefly explains what happened." },
+          { "id": "next", "label": "Next step", "rule": "Says what they will do now." }
+        ]
+      },
+      "ar": {
+        "who": "مديرتك",
+        "line": "العميل اتصل للتو. إنه مستاء لأن التقرير تأخر. ماذا حدث؟",
+        "task": "أقرّ بالمشكلة، تحمّل نصيبك، أجب، ثم الخطوة التالية.",
+        "checks": [
+          { "id": "acknowledge", "label": "الإقرار", "rule": "يقرّ أولاً باستياء العميل والمديرة." },
+          { "id": "own", "label": "المسؤولية", "rule": "يتحمّل نصيبه دون لوم الآخرين." },
+          { "id": "answer", "label": "الإجابة", "rule": "يشرح باختصار ما حدث." },
+          { "id": "next", "label": "الخطوة التالية", "rule": "يقول ماذا سيفعل الآن." }
+        ]
+      }
+    },
+    {
+      "id": "hard-interrupt",
+      "skill": "hard",
+      "voice": "Puck",
+      "style": "Say this in a friendly, slightly curious way",
+      "en": {
+        "who": "Ali · colleague",
+        "line": "Hey, you wanted to talk to me? What's up?",
+        "task": "He interrupted you twice in today's meeting. Give feedback: the moment, what he did, the effect, then ask.",
+        "checks": [
+          { "id": "situation", "label": "The moment", "rule": "Names a specific moment (today's meeting)." },
+          { "id": "behaviour", "label": "What he did", "rule": "Describes the behaviour (interrupting) without labels like rude, always, never." },
+          { "id": "impact", "label": "The effect", "rule": "Says the effect on them or the work." },
+          { "id": "ask", "label": "Asks", "rule": "Asks for his view or makes a clear request." }
+        ]
+      },
+      "ar": {
+        "who": "علي · زميل",
+        "line": "أهلاً، أردت أن تتحدث معي؟ ما الأمر؟",
+        "task": "قاطعك مرتين في اجتماع اليوم. قدّم ملاحظتك: الموقف، ماذا فعل، الأثر، ثم اسأل.",
+        "checks": [
+          { "id": "situation", "label": "الموقف", "rule": "يذكر موقفاً محدداً (اجتماع اليوم)." },
+          { "id": "behaviour", "label": "ماذا فعل", "rule": "يصف السلوك (المقاطعة) دون أحكام مثل: وقح، دائماً، أبداً." },
+          { "id": "impact", "label": "الأثر", "rule": "يذكر الأثر عليه أو على العمل." },
+          { "id": "ask", "label": "يسأل", "rule": "يسأل عن رأيه أو يطلب طلباً واضحاً." }
+        ]
+      }
+    }
+  ]
+}
