@@ -26,6 +26,8 @@ export const SHAPE_SKILL: Record<ShapeId, 'answer' | 'story'> = {
   point: 'answer',
   story: 'story',
   bridge: 'story',
+  star: 'story',
+  update: 'answer',
 };
 
 /** Count needed for levels 1–4, per skill (passes, good rounds, or practice count). */

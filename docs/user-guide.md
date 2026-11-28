@@ -80,6 +80,10 @@ Tap the **target** icon. Today shows:
   Connect skills open one after another.
 - **Then and now** — record a one-minute intro on Day 1, record it again later, and
   compare the numbers and the sound. It stays on your phone.
+- **Paths** — 7-day programs for real situations: **Meetings**, **Interviews**,
+  **Small talk** and **Presenting**. Each day you answer one real prompt (like “Tell me
+  about a time you solved a hard problem”) with the right framework; day 7 is the
+  hardest. One path day per day.
 - **Word of the day** — everyone gets the same word. Talk about it, do Again, then
   **Share** a small text card (your round times and numbers, never your voice).
 

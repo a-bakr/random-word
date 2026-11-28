@@ -1,6 +1,7 @@
 import type { Twister } from '../twisters';
 import type { ShapeId } from '../talk';
 import type { SkillId, SkillGroup, VoiceDrillId } from '../gym';
+import type { PathId } from '../paths';
 
 export type LanguageDirection = 'ltr' | 'rtl';
 export type WordDifficulty = 'easy' | 'medium' | 'hard';
@@ -174,6 +175,15 @@ export interface LanguageLabels {
     day: string;
     wordOfDay: string;
     talkAboutIt: string;
+    paths: string;
+    pathNames: Record<PathId, string>;
+    pathDesc: Record<PathId, string>;
+    /** "Day {d} of {n}" */
+    dayOf: string;
+    boss: string;
+    leave: string;
+    pathDone: string;
+    pathToday: string;
     continue: string;
     allDone: string;
     moves: { voice: string; talk: string; scene: string };

@@ -45,6 +45,9 @@ export interface TalkStageProps {
   fixNote: string | null;
   /** Word-of-the-day number when this is the shared daily word. */
   daily?: number;
+  /** A real-life prompt (Paths) shown instead of the word, with its eyebrow. */
+  prompt?: string;
+  promptLabel?: string;
   onShare: () => void;
 }
 
@@ -108,6 +111,9 @@ export function TalkStage(p: TalkStageProps) {
       <div className="absolute inset-0 flex flex-col items-center justify-center px-6 pb-16">
         <div className="flex w-full max-w-md flex-col items-center gap-4 text-center">
 
+          {p.prompt && p.promptLabel && (
+            <p className={`${mono} text-[11px] tracking-[0.2em] uppercase text-zinc-400 dark:text-zinc-500`}>{p.promptLabel}</p>
+          )}
           {p.daily != null && (
             <p className={`${mono} text-[11px] tracking-[0.2em] uppercase text-zinc-400 dark:text-zinc-500`}>
               {lang.labels.gym.wordOfDay} <span dir="ltr">#{p.daily}</span>
@@ -137,7 +143,11 @@ export function TalkStage(p: TalkStageProps) {
               exit={{ opacity: 0, filter: 'blur(16px)', scale: 1.05 }}
               transition={{ duration: 0.6, ease: EASE }}
             >
-              {p.words.map((w, i) => (
+              {p.prompt ? (
+                <p className={`${talking || showResult ? 'text-[clamp(17px,4.6vw,21px)]' : 'text-[clamp(22px,6vw,30px)]'} max-w-sm font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50 transition-[font-size] duration-500`}>
+                  {p.prompt}
+                </p>
+              ) : p.words.map((w, i) => (
                 <div key={i} className="flex flex-col items-center">
                   {i > 0 && <span className="my-1 font-mono text-sm text-zinc-400 dark:text-zinc-500">&amp;</span>}
                   <h1 className={`${wordSize} leading-none font-medium tracking-tight capitalize text-zinc-900 dark:text-zinc-50 transition-[font-size] duration-500`}>

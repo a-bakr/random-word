@@ -15,6 +15,7 @@ import {
   type SkillId,
 } from '../lib/gym';
 import { track } from '../lib/track';
+import { PATH_DAYS, type PathId } from '../lib/paths';
 
 // Per-device gym progress (localStorage `gym`): start day, today's set, skill
 // counters, missions and the Day-1 intro numbers. Talk progress (good rounds per
@@ -38,6 +39,9 @@ interface GymState {
   scenes: Partial<Record<ConnectSkill, { tries: number; passes: number }>>;
   missions: { date: string; skill: SkillId; done: boolean | null }[];
   intro: { first?: IntroStats; latest?: IntroStats };
+  /** Active path: `day` is the next day to do; `lastDone` stops two path days in one date. */
+  path: { id: PathId; day: number; lastDone: string | null } | null;
+  pathsDone: PathId[];
 }
 
 function fresh(): GymState {
@@ -49,6 +53,8 @@ function fresh(): GymState {
     scenes: {},
     missions: [],
     intro: {},
+    path: null,
+    pathsDone: [],
   };
 }
 
@@ -150,6 +156,23 @@ export function useGym(talkGood: Partial<Record<ShapeId, number>>, talkedToday: 
     update(s => ({ ...s, missions: s.missions.map(m => (m.date === date ? { ...m, done } : m)) }));
   }, [update]);
 
+  const startPath = useCallback((id: PathId) => {
+    track('path_started', { path: id });
+    update(s => ({ ...s, path: { id, day: 1, lastDone: null } }));
+  }, [update]);
+
+  const leavePath = useCallback(() => update(s => ({ ...s, path: null })), [update]);
+
+  /** A Talk round on today's path prompt finished: advance the path (once per day). */
+  const completePathDay = useCallback(() => update(s => {
+    if (!s.path || s.path.lastDone === dayKey()) return s;
+    if (s.path.day >= PATH_DAYS) {
+      track('path_completed', { path: s.path.id });
+      return { ...s, path: null, pathsDone: [...new Set([...(s.pathsDone ?? []), s.path.id])] };
+    }
+    return { ...s, path: { ...s.path, day: s.path.day + 1, lastDone: dayKey() } };
+  }), [update]);
+
   const saveIntro = useCallback((stats: IntroStats): 'first' | 'latest' => {
     const which = g.intro.first ? 'latest' : 'first';
     update(s => ({ ...s, intro: s.intro.first ? { ...s.intro, latest: stats } : { first: stats } }));
@@ -169,6 +192,14 @@ export function useGym(talkGood: Partial<Record<ShapeId, number>>, talkedToday: 
     pendingMission,
     missionsDone: g.missions.filter(m => m.done).length,
     intro: g.intro,
+    /** Active path, with today's day number and whether today's path talk is done. */
+    path: g.path
+      ? { id: g.path.id, day: g.path.lastDone === today ? g.path.day - 1 : g.path.day, doneToday: g.path.lastDone === today }
+      : null,
+    pathsDone: g.pathsDone ?? [],
+    startPath,
+    leavePath,
+    completePathDay,
     markVoice,
     markScene,
     addSound,

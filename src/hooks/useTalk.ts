@@ -57,7 +57,7 @@ export function useTalk(lang: LanguageConfig) {
   const shape = progress.shape;
 
   /** `daily` is the word-of-the-day number when this is the shared daily word. */
-  const [entry, setEntry] = useState<{ words: string[]; key: number; daily?: number } | null>(null);
+  const [entry, setEntry] = useState<{ words: string[]; key: number; daily?: number; prompt?: string; path?: string } | null>(null);
   /** Every finished round on the current word (for the share card). */
   const [roundsLog, setRoundsLog] = useState<{ durationMs: number; pausesPerMin: number | null; melody: number | null }[]>([]);
   const [phase, setPhase] = useState<TalkPhase>('idle');
@@ -152,6 +152,16 @@ export function useTalk(lang: LanguageConfig) {
     pushHistory(words);
     show(words, n);
     track('daily_word_opened', { n, language: lang.code });
+  };
+
+  /** Show a real-life prompt (Paths) in a given framework; `topic` fills {word}. Free of quota. */
+  const showPrompt = (prompt: { q: string; topic: string }, toShape: ShapeId, pathId: string) => {
+    if (toShape !== shape) progress.setShape(toShape);
+    const words = [prompt.topic];
+    pushHistory(words);
+    show(words);
+    setEntry({ words, key: Date.now(), prompt: prompt.q, path: pathId });
+    track('path_prompt_opened', { path: pathId, language: lang.code });
   };
 
   /** True when "next" will re-show a word from history (doesn't count as new content). */
@@ -343,6 +353,7 @@ export function useTalk(lang: LanguageConfig) {
     ensureWord,
     newWord,
     showDaily,
+    showPrompt,
     roundsLog,
     goBack,
     onLanguageChange,

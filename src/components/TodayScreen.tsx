@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Check, Flame, Lock, Play } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { readCache, writeCache } from '../lib/statsCache';
 import { SKILLS, CONNECT_ORDER, type SkillGroup, type SkillId } from '../lib/gym';
+import { PATH_DAYS, PATH_IDS, type PathId } from '../lib/paths';
 import type { Gym } from '../hooks/useGym';
 import type { Recording } from '../types';
 
@@ -37,6 +38,7 @@ export function TodayScreen({
   dailyWord,
   dailyNumber,
   onDailyWord,
+  onPath,
 }: {
   gym: Gym;
   recordings: Recording[];
@@ -46,6 +48,7 @@ export function TodayScreen({
   dailyWord: string;
   dailyNumber: number;
   onDailyWord: () => void;
+  onPath: (id: PathId) => void;
 }) {
   const { lang } = useLanguage();
   const p = lang.labels.practice;
@@ -150,6 +153,44 @@ export function TodayScreen({
           </span>
           <span className="flex items-center gap-1 text-sm font-medium text-orange-600 dark:text-orange-400">{g.talkAboutIt} <Next size={14} /></span>
         </button>
+
+        {/* Paths */}
+        <p className="mb-2 mt-4 font-mono text-xs uppercase tracking-[0.16em] text-zinc-400 dark:text-zinc-600">{g.paths}</p>
+        {gym.path ? (
+          <div className="mb-8 flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="flex items-baseline justify-between">
+              <span className="text-[15px] font-medium text-zinc-900 dark:text-zinc-50">{g.pathNames[gym.path.id]}</span>
+              <button onClick={gym.leavePath} className="text-xs text-zinc-400 underline underline-offset-4">{g.leave}</button>
+            </div>
+            <div className="flex gap-1.5" aria-label={g.dayOf.replace('{d}', String(gym.path.day)).replace('{n}', String(PATH_DAYS))}>
+              {Array.from({ length: PATH_DAYS }, (_, i) => (
+                <span key={i} className={`h-1.5 flex-1 rounded-full ${i < gym.path!.day - (gym.path!.doneToday ? 0 : 1) ? 'bg-orange-500' : 'bg-zinc-200 dark:bg-zinc-800'}`} />
+              ))}
+            </div>
+            {gym.path.doneToday ? (
+              <p className="text-sm text-emerald-600 dark:text-emerald-400">{g.pathToday}</p>
+            ) : (
+              <button onClick={() => onPath(gym.path!.id)} className="flex items-center justify-between text-start text-sm">
+                <span className="text-zinc-600 dark:text-zinc-300">
+                  {g.dayOf.replace('{d}', String(gym.path.day)).replace('{n}', String(PATH_DAYS))}{gym.path.day === PATH_DAYS ? ` · ${g.boss}` : ''}
+                </span>
+                <span className="flex items-center gap-1 font-medium text-orange-600 dark:text-orange-400">{g.continue} <Next size={14} /></span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="mb-8 grid grid-cols-2 gap-2">
+            {PATH_IDS.map(id => (
+              <button key={id} onClick={() => onPath(id)} className="flex flex-col gap-1 rounded-2xl border border-zinc-200 bg-white px-3.5 py-3 text-start dark:border-zinc-800 dark:bg-zinc-900">
+                <span className="flex items-center gap-1.5 text-[15px] font-medium text-zinc-900 dark:text-zinc-50">
+                  {g.pathNames[id]}
+                  {gym.pathsDone.includes(id) && <Check size={13} strokeWidth={3} className="text-emerald-600" />}
+                </span>
+                <span className="text-xs leading-snug text-zinc-500 dark:text-zinc-400">{g.pathDesc[id]}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Mission */}
         <div className="mb-8 flex flex-col gap-2 rounded-2xl border border-dashed border-zinc-300 px-4 py-3.5 dark:border-zinc-700">

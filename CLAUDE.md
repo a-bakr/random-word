@@ -167,6 +167,12 @@ day asks "did you do it?"), the **skill map** and **Then and now** (`IntroPanel.
   `public/scenes/<id>-<lang>.wav` (`scripts/generate-scene-audio.mjs`). If the AI judge
   is unavailable (free plan, cap, outage) the user checks themselves.
 - Intro audio is kept only on the device (IndexedDB, `src/lib/introStore.ts`).
+- **Paths** (`src/lib/paths.ts`): Meetings (Update: What · So what · Now what),
+  Interviews (STAR), Small talk (Story), Presenting (Three) — 7 real-life prompts per
+  path in EN + AR, day 7 is a harder "boss" prompt. On a path, Today's Talk move opens
+  the day's prompt (`talk.showPrompt`) and the Scene move follows the path's skill; a
+  finished round advances the path once per date (`useGym.completePathDay`). `star` and
+  `update` are extra shapes used only by paths (not in the ladder).
 - **Word of the day**: the same Talk word for everyone each day (`dailyNumber` /
   `dailySeed` in `gym.ts`, each language's `dailyWord(seed)`), free of quota, opened
   from Today; its result has **Share** (text only: number, word, round times,

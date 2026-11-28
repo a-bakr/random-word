@@ -6,7 +6,7 @@
 
 import type { WordDifficulty } from './languages/registry';
 
-export type ShapeId = 'line' | 'three' | 'point' | 'story' | 'bridge';
+export type ShapeId = 'line' | 'three' | 'point' | 'story' | 'bridge' | 'star' | 'update';
 
 export const SHAPE_ORDER: ShapeId[] = ['line', 'three', 'point', 'story', 'bridge'];
 
@@ -27,6 +27,9 @@ export const SHAPES: Record<ShapeId, ShapeDef> = {
   point:  { seconds: 45, weights: [8, 10, 17, 10], difficulty: ['medium', 'hard'], words: 1 },
   story:  { seconds: 45, weights: [1, 1, 1],       difficulty: ['easy', 'medium'], words: 1 },
   bridge: { seconds: 20, weights: [1],             difficulty: ['easy'],           words: 2 },
+  // Used by Paths (not in the ladder): STAR for interviews, What · So what · Now what for updates.
+  star:   { seconds: 60, weights: [1, 1, 2, 1],    difficulty: ['medium'],         words: 1 },
+  update: { seconds: 45, weights: [1, 1, 1],       difficulty: ['medium'],         words: 1 },
 };
 
 /** Good rounds (at most one long pause) on a shape before the next shape is offered. */
@@ -83,7 +86,7 @@ export function nextShape(shape: ShapeId): ShapeId | null {
 }
 
 export function isShapeId(v: unknown): v is ShapeId {
-  return typeof v === 'string' && (SHAPE_ORDER as string[]).includes(v);
+  return typeof v === 'string' && v in SHAPES;
 }
 
 export function formatClock(ms: number): string {

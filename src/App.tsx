@@ -40,6 +40,7 @@ import { ScenePanel } from './components/ScenePanel';
 import { IntroPanel } from './components/IntroPanel';
 import { useGym } from './hooks/useGym';
 import { SHAPE_SKILL, dailyNumber, dailySeed, type SkillId } from './lib/gym';
+import { PATHS, PATH_DAYS, pathPrompt, type PathId } from './lib/paths';
 import type { ConnectSkill } from './lib/scenes';
 import { PaywallScreen } from './components/PaywallScreen';
 import { LoginScreen } from './components/LoginScreen';
@@ -568,13 +569,37 @@ export default function App() {
     try { await navigator.clipboard.writeText(text); talk.setNotice('copied'); } catch { /* nothing else to do */ }
   };
 
-  /** Today → one move of the daily set. */
+  /** Today → a path: start it if new, then open today's path prompt in Talk. */
+  const openPath = (id: PathId) => {
+    if (!gym.path || gym.path.id !== id) gym.startPath(id);
+    const day = gym.path && gym.path.id === id ? gym.path.day : 1;
+    goTalk();
+    talk.showPrompt(pathPrompt(id, lang.code, day), PATHS[id].shape, id);
+  };
+
+  /** Today → one move of the daily set. On a path, Talk and Scene follow the path. */
   const startMove = (move: Move) => {
     track('move_started', { move, language: lang.code });
     if (move === 'voice') setPanel('voice');
-    else if (move === 'talk') goTalk();
-    else { setSceneSkill(gym.sceneSkill); setPanel('scene'); }
+    else if (move === 'talk') {
+      if (gym.path && !gym.path.doneToday) openPath(gym.path.id);
+      else goTalk();
+    } else {
+      const pathScene = gym.path ? PATHS[gym.path.id].scene : null;
+      setSceneSkill(pathScene && gym.isUnlocked(pathScene) ? pathScene : gym.sceneSkill);
+      setPanel('scene');
+    }
   };
+
+  // A finished round on a path prompt advances the path (once per day).
+  useEffect(() => {
+    if (talk.result && talk.entry?.path && talk.result.round === 1) gym.completePathDay();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talk.result?.round, talk.result?.durationMs]);
+
+  const promptLabel = talk.entry?.path && gym.path
+    ? `${lang.labels.gym.pathNames[talk.entry.path as PathId]} · ${lang.labels.gym.dayOf.replace('{d}', String(gym.path.day)).replace('{n}', String(PATH_DAYS))}`
+    : talk.entry?.path ? lang.labels.gym.pathNames[talk.entry.path as PathId] : undefined;
 
   /** Today → practise one skill from the map. */
   const practiseSkill = (skill: SkillId) => {
@@ -891,6 +916,8 @@ export default function App() {
           fixNote={talk.fixing ? fixNote : null}
           daily={talk.entry.daily}
           onShare={() => { void shareResult(); }}
+          prompt={talk.entry.prompt}
+          promptLabel={promptLabel}
         />
       )}
 
@@ -968,6 +995,7 @@ export default function App() {
           dailyWord={dailyWord}
           dailyNumber={daily}
           onDailyWord={openDailyWord}
+          onPath={openPath}
         />
       )}
       {panel === 'voice' && <VoiceDrill gym={gym} onBack={() => setPanel('practice')} onNext={() => setPanel('practice')} />}
