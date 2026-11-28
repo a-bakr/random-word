@@ -1,6 +1,7 @@
 import { claimAi } from '@/lib/aiAccess';
 import { generateJson, GEMINI_MODELS, geminiConfigured, GeminiError } from '@/lib/gemini';
 import { getScene, sceneText } from '@/lib/scenes';
+import type { SceneJudgement } from '@/lib/aiTypes';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -10,13 +11,6 @@ export const maxDuration = 60;
 
 const MAX_AUDIO_B64 = 4_000_000;
 
-export interface SceneJudgement {
-  transcript: string;
-  checks: Record<string, boolean>;
-  tone: string;
-  hint: string;
-  model_reply: string;
-}
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);

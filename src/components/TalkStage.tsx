@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronUp, Lock, Play, Square, RotateCcw, ArrowRight, ArrowLeft } from 'lucide-react';
+import { ChevronUp, Lock, Play, Square, RotateCcw, ArrowRight, ArrowLeft, Sparkles } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { SHAPES, beatProgress, fillStarter, formatClock, roundSeconds, type CueLevel, type ShapeId } from '../lib/talk';
 import type { TalkPhase, TalkResult, TalkNotice } from '../hooks/useTalk';
+import type { CoachState } from '../hooks/useCoach';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -33,6 +34,15 @@ export interface TalkStageProps {
   onDone: () => void;
   /** Hide the bottom row (e.g. while the onboarding tour sits on top). */
   hideFooter?: boolean;
+  /** AI coach for the current result. */
+  coach: CoachState;
+  onCoach: () => void;
+  onAgainFix: () => void;
+  onHearBetter: () => void;
+  onUpgrade: () => void;
+  onFlagCoach: () => void;
+  /** During an "Again · fix it" round: the fix to use this time. */
+  fixNote: string | null;
 }
 
 /** Elapsed ms + live voice level while talking, at animation-frame rate. */
@@ -132,6 +142,7 @@ export function TalkStage(p: TalkStageProps) {
           {/* Idle: first starter + shape pill + next-shape offer */}
           {p.phase === 'idle' && (
             <>
+              {p.fixNote && <FixNote text={p.fixNote} label={lang.labels.coach.thisTime} />}
               {p.cue !== 'dots' && (
                 <p className={p.cue === 'full'
                   ? 'text-lg text-zinc-500 dark:text-zinc-400'
@@ -193,6 +204,7 @@ export function TalkStage(p: TalkStageProps) {
               {p.cue === 'full' && starters[beats.active + 1] && (
                 <p className="-mt-2 text-sm text-zinc-400 dark:text-zinc-500">{starters[beats.active + 1]}</p>
               )}
+              {p.fixNote && <FixNote text={p.fixNote} label={lang.labels.coach.thisTime} />}
             </div>
           )}
 
@@ -205,6 +217,12 @@ export function TalkStage(p: TalkStageProps) {
               againSeconds={roundSeconds(p.shape, p.result!.round + 1)}
               onAgain={p.onAgain}
               onTogglePlay={p.onTogglePlay}
+              coach={p.coach}
+              onCoach={p.onCoach}
+              onAgainFix={p.onAgainFix}
+              onHearBetter={p.onHearBetter}
+              onUpgrade={p.onUpgrade}
+              onFlagCoach={p.onFlagCoach}
             />
           )}
         </div>
@@ -293,6 +311,12 @@ function ResultCard({
   againSeconds,
   onAgain,
   onTogglePlay,
+  coach,
+  onCoach,
+  onAgainFix,
+  onHearBetter,
+  onUpgrade,
+  onFlagCoach,
 }: {
   result: TalkResult;
   words: string[];
@@ -300,25 +324,53 @@ function ResultCard({
   againSeconds: number;
   onAgain: () => void;
   onTogglePlay: () => void;
+  coach: CoachState;
+  onCoach: () => void;
+  onAgainFix: () => void;
+  onHearBetter: () => void;
+  onUpgrade: () => void;
+  onFlagCoach: () => void;
 }) {
   const { lang } = useLanguage();
   const t = lang.labels.talk;
+  const c = lang.labels.coach;
   const d = result.delta;
   const mono = lang.direction === 'rtl' ? 'font-sans' : 'font-mono';
+  const signed = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)}`;
 
   const stats: { value: string; label: string; delta?: { text: string; good: boolean } }[] = [
     { value: formatClock(result.durationMs), label: t.time },
     {
       value: result.wpm == null ? '–' : `${result.estimated ? '≈' : ''}${result.wpm}`,
       label: t.pace,
-      delta: d?.wpm != null && d.wpm !== 0 ? { text: `${d.wpm > 0 ? '+' : '−'}${Math.abs(d.wpm)}`, good: d.wpm > 0 } : undefined,
+      delta: d?.wpm != null && d.wpm !== 0 ? { text: signed(d.wpm), good: d.wpm > 0 } : undefined,
     },
     {
-      value: String(result.pauses),
-      label: result.pauses === 1 ? t.pause : t.pauses,
-      delta: d && d.pauses !== 0 ? { text: `${d.pauses > 0 ? '+' : '−'}${Math.abs(d.pauses)}`, good: d.pauses < 0 } : undefined,
+      value: result.pausesPerMin == null ? String(result.pauses) : String(result.pausesPerMin),
+      label: result.pausesPerMin == null ? (result.pauses === 1 ? t.pause : t.pauses) : t.pausesPerMin,
+      delta: d?.pausesPerMin != null && d.pausesPerMin !== 0
+        ? { text: signed(d.pausesPerMin), good: d.pausesPerMin < 0 }
+        : undefined,
+    },
+    {
+      value: result.melody == null ? '–' : String(result.melody),
+      label: t.melody,
+      delta: d?.melody != null && d.melody !== 0 ? { text: signed(d.melody), good: d.melody > 0 } : undefined,
     },
   ];
+
+  const coached = coach.status === 'done' ? coach.data : null;
+  const [showFix, setShowFix] = useState(false);
+  const [flagged, setFlagged] = useState(false);
+  useEffect(() => { setShowFix(false); setFlagged(false); }, [coached]);
+
+  const coachError = coach.status === 'error'
+    ? coach.error === 'premium' ? c.premium
+      : coach.error === 'limit' ? c.limit
+      : coach.error === 'sign_in' ? c.signIn
+      : coach.error === 'bad_audio' ? c.tooShort
+      : c.unavailable
+    : null;
 
   return (
     <motion.div
@@ -327,11 +379,11 @@ function ResultCard({
       animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
       transition={{ duration: 0.45, ease: EASE }}
     >
-      <div className="grid w-full max-w-xs grid-cols-3 gap-2">
+      <div className="grid w-full max-w-sm grid-cols-4 gap-1">
         {stats.map((s, i) => (
           <div key={i} className="flex flex-col items-center gap-0.5">
-            <span dir="ltr" className="text-2xl font-semibold tabular-nums tracking-tight text-zinc-900 dark:text-zinc-50">{s.value}</span>
-            <span className={`${mono} text-[10px] uppercase tracking-wider text-zinc-400 dark:text-zinc-500`}>{s.label}</span>
+            <span dir="ltr" className="text-xl font-semibold tabular-nums tracking-tight text-zinc-900 dark:text-zinc-50">{s.value}</span>
+            <span className={`${mono} text-[9.5px] uppercase tracking-wider text-zinc-400 dark:text-zinc-500`}>{s.label}</span>
             {s.delta && (
               <span dir="ltr" className={`font-mono text-[11px] tabular-nums ${s.delta.good ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`}>
                 {s.delta.text}
@@ -341,35 +393,127 @@ function ResultCard({
         ))}
       </div>
 
-      {result.cheer && (
-        <p className="text-base font-medium text-zinc-800 dark:text-zinc-100">{t[result.cheer]}</p>
-      )}
-
-      {result.transcript && !result.cheer && (
-        <p className="line-clamp-3 max-w-xs text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-          “<Highlight text={result.transcript} words={words} />”
-        </p>
-      )}
-
-      <div className="pointer-events-auto flex items-center gap-2">
-        {result.recordingId != null && (
-          <button
-            onClick={e => { stop(e); onTogglePlay(); }}
-            className="flex items-center gap-1.5 rounded-full border border-zinc-300 dark:border-zinc-700 px-4 py-2 text-sm text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-50 transition-colors"
-          >
-            {isPlaying ? <Square size={12} strokeWidth={3} fill="currentColor" /> : <Play size={12} strokeWidth={2.6} fill="currentColor" />}
-            {isPlaying ? t.stop : t.play}
-          </button>
-        )}
-        <button
-          onClick={e => { stop(e); onAgain(); }}
-          className="flex items-center gap-1.5 rounded-full bg-zinc-900 dark:bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-50 dark:text-zinc-900"
+      {coached ? (
+        <motion.div
+          className="pointer-events-auto flex w-full max-w-xs flex-col gap-2.5 text-start"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: EASE }}
+          onClick={e => e.stopPropagation()}
         >
-          <RotateCcw size={13} strokeWidth={2.6} />
-          {t.again} · {againSeconds}{t.seconds}
-        </button>
+          <p className={`${mono} text-[10px] uppercase tracking-[0.18em] text-orange-600 dark:text-orange-400`}>{c.title}</p>
+          <p className="text-[15px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50">{coached.hint}</p>
+          {coached.fix.said && !flagged && (
+            <div className="flex flex-col gap-1 text-sm">
+              <span className="text-zinc-500 dark:text-zinc-400">
+                “<span className="text-zinc-800 dark:text-zinc-200 underline decoration-orange-500 decoration-2 underline-offset-4">{coached.fix.said}</span>”
+              </span>
+              {showFix ? (
+                <span className="font-medium text-zinc-900 dark:text-zinc-50">→ {coached.fix.better}</span>
+              ) : (
+                <button onClick={() => setShowFix(true)} className="self-start text-xs text-zinc-500 underline underline-offset-4 hover:text-zinc-900 dark:hover:text-zinc-100">
+                  {c.showFix}
+                </button>
+              )}
+            </div>
+          )}
+          {coached.phrase.said && coached.phrase.better && coached.phrase.said !== coached.fix.said && (
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              <span className={`${mono} me-1.5 text-[9.5px] uppercase tracking-wider text-zinc-400`}>{c.betterPhrase}</span>
+              <span className="text-zinc-400 line-through decoration-zinc-300">{coached.phrase.said}</span> → <span className="font-medium text-zinc-900 dark:text-zinc-50">{coached.phrase.better}</span>
+            </p>
+          )}
+          {coached.delivery && <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">{coached.delivery}</p>}
+          <p className="text-[10.5px] text-zinc-400 dark:text-zinc-500">
+            {c.aiNote} · <button onClick={() => { setFlagged(true); onFlagCoach(); }} className="underline underline-offset-2 hover:text-zinc-700 dark:hover:text-zinc-200">{c.notSaid}</button>
+          </p>
+        </motion.div>
+      ) : (
+        <>
+          {result.cheer && (
+            <p className="text-base font-medium text-zinc-800 dark:text-zinc-100">{t[result.cheer]}</p>
+          )}
+          {result.transcript && !result.cheer && (
+            <p className="line-clamp-3 max-w-xs text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
+              “<Highlight text={result.transcript} words={words} />”
+            </p>
+          )}
+        </>
+      )}
+
+      <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
+        {coached ? (
+          <>
+            <button
+              onClick={e => { stop(e); onHearBetter(); }}
+              className="flex items-center gap-1.5 rounded-full border border-zinc-300 dark:border-zinc-700 px-4 py-2 text-sm text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-50 transition-colors"
+            >
+              <Play size={12} strokeWidth={2.6} fill="currentColor" />
+              {c.hearBetter}
+            </button>
+            <button
+              onClick={e => { stop(e); onAgainFix(); }}
+              className="flex items-center gap-1.5 rounded-full bg-zinc-900 dark:bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-50 dark:text-zinc-900"
+            >
+              <RotateCcw size={13} strokeWidth={2.6} />
+              {c.againFix}
+            </button>
+          </>
+        ) : (
+          <>
+            {result.recordingId != null && (
+              <button
+                onClick={e => { stop(e); onTogglePlay(); }}
+                className="flex items-center gap-1.5 rounded-full border border-zinc-300 dark:border-zinc-700 px-4 py-2 text-sm text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-50 transition-colors"
+              >
+                {isPlaying ? <Square size={12} strokeWidth={3} fill="currentColor" /> : <Play size={12} strokeWidth={2.6} fill="currentColor" />}
+                {isPlaying ? t.stop : t.play}
+              </button>
+            )}
+            <button
+              onClick={e => { stop(e); onAgain(); }}
+              className="flex items-center gap-1.5 rounded-full bg-zinc-900 dark:bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-50 dark:text-zinc-900"
+            >
+              <RotateCcw size={13} strokeWidth={2.6} />
+              {t.again} · {againSeconds}{t.seconds}
+            </button>
+          </>
+        )}
       </div>
+
+      {coached ? (
+        <button onClick={e => { stop(e); onAgain(); }} className="pointer-events-auto -mt-1 text-xs text-zinc-500 underline underline-offset-4 hover:text-zinc-900 dark:hover:text-zinc-100">
+          {c.againFaster} · {againSeconds}{t.seconds}
+        </button>
+      ) : coach.status === 'loading' ? (
+        <p className="flex items-center gap-1.5 text-sm text-orange-600 dark:text-orange-400 animate-pulse">
+          <Sparkles size={14} strokeWidth={2.2} /> {c.listening}
+        </p>
+      ) : coachError ? (
+        <p className="pointer-events-auto max-w-xs text-xs text-zinc-500 dark:text-zinc-400">
+          {coachError}
+          {coach.status === 'error' && coach.error === 'premium' && (
+            <> <button onClick={e => { stop(e); onUpgrade(); }} className="font-medium text-orange-600 dark:text-orange-400 underline underline-offset-4">{c.upgrade}</button></>
+          )}
+        </p>
+      ) : (
+        <button
+          onClick={e => { stop(e); onCoach(); }}
+          className="pointer-events-auto flex items-center gap-1.5 text-sm font-medium text-orange-600 dark:text-orange-400 hover:underline underline-offset-4"
+        >
+          <Sparkles size={14} strokeWidth={2.2} /> {c.cta}
+        </button>
+      )}
     </motion.div>
+  );
+}
+
+function FixNote({ text, label }: { text: string; label: string }) {
+  return (
+    <p className="max-w-xs text-sm text-orange-700 dark:text-orange-300">
+      <span className="me-1 opacity-70">{label}</span>
+      <span className="font-medium">{text}</span>
+    </p>
   );
 }
 

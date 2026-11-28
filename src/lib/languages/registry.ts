@@ -137,12 +137,35 @@ export interface LanguageLabels {
     pace: string;
     pause: string;
     pauses: string;
+    pausesPerMin: string;
+    melody: string;
     faster: string;
     smoother: string;
     keepGoing: string;
     /** "Ready for {shape}?" */
     readyFor: string;
     shapes: Record<ShapeId, { name: string; starters: string[] }>;
+  };
+  coach: {
+    /** Button under a Talk result. */
+    cta: string;
+    listening: string;
+    title: string;
+    showFix: string;
+    betterPhrase: string;
+    hearBetter: string;
+    againFix: string;
+    againFaster: string;
+    /** Shown above the next round: "This time:" + the fix. */
+    thisTime: string;
+    aiNote: string;
+    notSaid: string;
+    premium: string;
+    upgrade: string;
+    limit: string;
+    signIn: string;
+    unavailable: string;
+    tooShort: string;
   };
   practice: {
     title: string;

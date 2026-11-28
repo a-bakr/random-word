@@ -1,5 +1,6 @@
 import { claimAi } from '@/lib/aiAccess';
 import { generateJson, GEMINI_MODELS, geminiConfigured, GeminiError } from '@/lib/gemini';
+import type { CoachResult } from '@/lib/aiTypes';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -40,17 +41,6 @@ const SCHEMA = {
   required: ['transcript', 'fillers', 'structure', 'hint', 'fix', 'phrase', 'delivery', 'praise', 'better_version'],
 };
 
-export interface CoachResult {
-  transcript: string;
-  fillers: number;
-  structure: { ok: boolean; note: string };
-  hint: string;
-  fix: { said: string; better: string };
-  phrase: { said: string; better: string };
-  delivery: string;
-  praise: string;
-  better_version: string;
-}
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);

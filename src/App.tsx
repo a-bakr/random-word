@@ -19,6 +19,9 @@ import { twisters as englishTwisters, type Twister } from './lib/twisters';
 import { playTwister, stopTwister, subscribeTwisterPlaying } from './lib/twisterAudio';
 import { getAudioContext } from './lib/sounds';
 import { useTalk } from './hooks/useTalk';
+import { useCoach } from './hooks/useCoach';
+import { playModelAnswer, stopModelAnswer } from './lib/ai';
+import { fillStarter } from './lib/talk';
 
 import { TopBar, type AppMode } from './components/TopBar';
 import { WordItem } from './components/WordItem';
@@ -82,6 +85,9 @@ export default function App() {
 
   const activeTwisters = lang.twisters ?? englishTwisters;
   const talk = useTalk(lang);
+  const coach = useCoach();
+  // The coach's fix, shown during an "Again · fix it" round.
+  const [fixNote, setFixNote] = useState<string | null>(null);
 
   const voice = useVoiceRecognition(lang.speechRecognitionCode);
   const rec = useRecordings();
@@ -165,6 +171,41 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => subscribeTwisterPlaying(setIsTwisterPlaying), []);
+
+  // A new result (or a new word) starts a fresh coaching state.
+  useEffect(() => {
+    coach.reset();
+    setFixNote(null);
+    stopModelAnswer();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talk.result]);
+
+  const runCoach = () => {
+    if (!talk.entry || !talk.result) return;
+    const shapeLabels = lang.labels.talk.shapes[talk.shape];
+    const starters = shapeLabels.starters.map(st => fillStarter(st, talk.entry.words, lang.code === 'en'));
+    track('coach_requested', { shape: talk.shape, round: talk.result.round, language: lang.code });
+    void coach.run(talk.lastWav(), {
+      lang: lang.code,
+      words: talk.entry.words,
+      framework: `${shapeLabels.name}: ${starters.join(' / ')}`,
+      meter: { wpm: talk.result.wpm, pausesPerMin: talk.result.pausesPerMin, melody: talk.result.melody },
+    });
+  };
+
+  const againWithFix = () => {
+    if (coach.state.status === 'done') {
+      const d = coach.state.data;
+      setFixNote(d.fix.said ? d.fix.better : d.phrase.better || null);
+    }
+    talk.again({ fix: true });
+  };
+
+  const hearBetter = () => {
+    if (coach.state.status !== 'done') return;
+    track('coach_hear_better', { language: lang.code });
+    void playModelAnswer(coach.state.data.better_version, lang.code);
+  };
 
   // Talk mode always opens on a word (the last one shown, or a fresh one).
   useEffect(() => {
@@ -774,10 +815,17 @@ export default function App() {
           isPlaying={talk.result?.recordingId != null && rec.playingId === talk.result.recordingId}
           onCycleShape={() => talk.cycleShape()}
           onAcceptOffer={() => talk.offerShape && talk.cycleShape(talk.offerShape)}
-          onAgain={talk.again}
+          onAgain={() => talk.again()}
           onTogglePlay={toggleTalkPlayback}
           onDone={() => { void doStopRecording(); }}
           hideFooter={!onboarded}
+          coach={coach.state}
+          onCoach={runCoach}
+          onAgainFix={againWithFix}
+          onHearBetter={hearBetter}
+          onUpgrade={() => openPaywall('app')}
+          onFlagCoach={() => track('coach_flagged', { language: lang.code })}
+          fixNote={talk.fixing ? fixNote : null}
         />
       )}
 
