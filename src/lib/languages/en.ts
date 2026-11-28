@@ -1,5 +1,59 @@
 import { generate } from 'random-words';
 import { registerLanguage } from './registry';
+import type { WordDifficulty } from './registry';
+
+// Talk mode needs words people can talk about for 10–45 seconds: mostly nouns.
+// easy = concrete things and places, medium = everyday topics, hard = abstract ideas.
+const TALK_WORDS: Record<WordDifficulty, string[]> = {
+  easy: [
+    'coffee', 'mirror', 'umbrella', 'bicycle', 'kitchen', 'window', 'staircase', 'backpack',
+    'notebook', 'pillow', 'candle', 'bridge', 'garden', 'elevator', 'airport', 'beach',
+    'mountain', 'river', 'library', 'market', 'bakery', 'train', 'taxi', 'rooftop',
+    'balcony', 'phone', 'headphones', 'keyboard', 'wallet', 'keys', 'watch', 'sunglasses',
+    'sneakers', 'jacket', 'scarf', 'blanket', 'sofa', 'fridge', 'tea', 'bread',
+    'chocolate', 'pizza', 'rice', 'mango', 'lemon', 'honey', 'breakfast', 'dinner',
+    'picnic', 'birthday', 'wedding', 'sunrise', 'rain', 'snow', 'wind', 'thunder',
+    'desert', 'forest', 'ocean', 'island', 'village', 'street', 'neighbor', 'grandmother',
+    'grandfather', 'teacher', 'doctor', 'chef', 'pilot', 'cousin', 'baby', 'dog',
+    'cat', 'bird', 'horse', 'camel', 'lion', 'elephant', 'football', 'chess',
+    'guitar', 'piano', 'movie', 'book', 'newspaper', 'photo', 'painting', 'museum',
+    'classroom', 'office', 'hospital', 'swimming pool', 'park', 'playground', 'map', 'ticket',
+    'suitcase', 'passport', 'letter', 'gift', 'plant', 'tree', 'flower', 'moon',
+    'stars', 'clock', 'door', 'chair', 'lamp', 'shoes', 'hat', 'ring',
+    'camera', 'radio', 'television', 'laptop', 'coin', 'ice cream', 'bus', 'boat',
+  ],
+  medium: [
+    'deadlines', 'homework', 'your first job', 'job interviews', 'exams', 'social media',
+    'online shopping', 'public transport', 'traffic jams', 'fast food', 'cooking at home', 'sleep',
+    'exercise', 'remote work', 'meetings', 'small talk', 'teamwork', 'travel',
+    'moving house', 'learning a language', 'reading', 'podcasts', 'video games', 'family dinners',
+    'friendship', 'first impressions', 'mornings', 'weekends', 'summer', 'winter',
+    'saving money', 'fashion', 'city life', 'village life', 'pets', 'childhood games',
+    'school uniforms', 'the internet', 'the news', 'advertising', 'concerts', 'sports',
+    'running', 'walking', 'camping', 'recipes', 'restaurants', 'street food',
+    'queues', 'waiting rooms', 'birthdays', 'gifts', 'selfies', 'notifications',
+    'email', 'passwords', 'apps', 'online classes', 'alarm clocks', 'to-do lists',
+    'habits', 'hobbies', 'volunteering', 'the weather', 'road trips', 'hotels',
+    'souvenirs', 'bookshops', 'coffee shops', 'markets', 'shopping malls', 'neighbors',
+    'siblings', 'grandparents', 'teachers', 'bosses', 'roommates', 'weddings',
+  ],
+  hard: [
+    'freedom', 'patience', 'courage', 'honesty', 'ambition', 'success', 'failure', 'luck',
+    'fear', 'trust', 'kindness', 'respect', 'responsibility', 'discipline', 'creativity', 'curiosity',
+    'happiness', 'loneliness', 'nostalgia', 'change', 'time', 'memory', 'leadership', 'fairness',
+    'justice', 'tradition', 'progress', 'technology', 'privacy', 'education', 'money', 'fame',
+    'power', 'beauty', 'home', 'identity', 'family', 'love', 'hope', 'regret',
+    'forgiveness', 'gratitude', 'jealousy', 'pride', 'confidence', 'silence', 'simplicity', 'balance',
+    'risk', 'competition', 'cooperation', 'culture', 'history', 'the future', 'artificial intelligence', 'health',
+    'wealth', 'wisdom', 'knowledge', 'truth', 'peace', 'motivation', 'stress', 'rest',
+    'boredom', 'perfection', 'mistakes', 'choices', 'rules', 'advice',
+  ],
+};
+
+function generateTalkWord(difficulty: WordDifficulty): string {
+  const list = TALK_WORDS[difficulty] ?? TALK_WORDS.easy;
+  return list[Math.floor(Math.random() * list.length)];
+}
 
 registerLanguage({
   code: 'en',
@@ -11,7 +65,7 @@ registerLanguage({
     nav: {
       words: 'Words',
       twisters: 'Twisters',
-      warmup: 'Warm-up',
+      talk: 'Talk',
       tapMe: 'tap me',
     },
     settings: {
@@ -32,7 +86,6 @@ registerLanguage({
       wordCentered: 'Centered',
       wordRandom: 'Random',
       timer: 'Timer',
-      coachingTips: 'Coaching tips',
       tutorial: 'Tutorial',
       replay: 'Replay',
       on: 'On',
@@ -51,7 +104,7 @@ registerLanguage({
       features: [
         'Save recordings & build a history',
         'Streaks, stats & progress tracking',
-        'Every warm-up, twister & coaching tip',
+        'Unlimited talks, twisters & words',
         'Sync across all your devices',
       ],
       yearly: 'Yearly',
@@ -119,22 +172,13 @@ registerLanguage({
           how: 'Say it slow → fast. Tap the speaker to hear it, then match it.',
         },
         {
-          eyebrow: 'Warm-up',
-          icon: 'warmup',
-          accent: 'sky',
-          mode: 'warmup',
-          title: 'Prime your voice first',
-          body: '20 guided exercises — breathing, resonance, projection — wake up your instrument. Do them before a session, the way an athlete stretches before a game.',
-          how: 'Tap through all 20. Follow the audio for each.',
-        },
-        {
-          eyebrow: 'Coaching tips',
-          icon: 'tips',
+          eyebrow: 'Talk',
+          icon: 'talk',
           accent: 'amber',
-          mode: 'words',
-          title: 'Real technique, one bite at a time',
-          body: "Small cards surface pro coaching — pausing, pitch, speaking frameworks and vocal archetypes from Vinh Giang's STAGE Academy. Don't just read them.",
-          how: 'Tap a tip → try it now on your very next rep.',
+          mode: 'talk',
+          title: 'Say something real',
+          body: 'Get a word, then hold the screen and talk about it. Sentence starters guide you: just finish each one. Then tap Again and say it in less time.',
+          how: 'Hold to talk · release to see how it went.',
         },
         {
           eyebrow: 'Your voice',
@@ -152,7 +196,7 @@ registerLanguage({
           mode: 'words',
           spotlight: 'modes',
           title: 'Switch anytime',
-          body: 'Up top: Words, Twisters and Warm-up are your practice modes. The rest open your practice history, settings and about — and the globe switches language.',
+          body: 'Up top: Words, Twisters and Talk are your practice modes. The rest open your practice history, settings and about — and the globe switches language.',
           how: 'Tap an icon to jump between modes.',
         },
         {
@@ -199,7 +243,7 @@ registerLanguage({
       appName: 'Faseeh',
       bioSubtitle: 'AI Engineer · Cairo, Egypt',
       appTagline: 'Practice how you speak, one word at a time.',
-      appDescription: "Coaching tips inspired by Vinh Giang's STAGE Academy — vocal foundations, storytelling frameworks, and speaking archetypes woven into your daily practice.",
+      appDescription: 'Random words, tongue twisters and short structured talks. Tap, speak out loud, and get a little more fluent every day.',
       bioText: "Architect turned AI Engineer. Currently building AIDA — an enterprise multi-agent platform serving 10,000+ engineers at one of the world's largest consultancies.",
       tapToClose: 'tap anywhere to close',
     },
@@ -216,28 +260,34 @@ registerLanguage({
       guest: 'Guest',
       signOut: 'Sign out',
     },
-    warmup: {
-      tapToContinue: 'tap anywhere to continue →',
-      resetExercise: 'Reset to first exercise',
-      of: 'of',
-      halfway: 'halfway there!',
-      finalStretch: 'final stretch!',
-      goingAgain: 'going again!',
-      stop: 'stop',
-      play: 'play',
-      catBreathing: '🌬 BREATHE',
-      catPhysical: '💪 STRETCH',
-      catResonance: '🎵 RESONATE',
-      catArticulation: '👅 ARTICULATE',
-      catPitch: '🎼 PITCH',
-      catProjection: '📢 PROJECT',
-    },
-    tips: {
-      vocal: 'vocal foundation',
-      framework: 'framework',
-      archetype: 'archetype',
-      tapToDismiss: 'tap anywhere to dismiss',
-      tryNow: 'try it now →',
+    talk: {
+      hold: 'hold anywhere to talk',
+      micFirst: 'first time? allow the mic',
+      micBlocked: 'Microphone blocked. Allow it in your browser settings.',
+      holdLonger: 'keep holding while you talk',
+      slideToLock: 'slide up to lock',
+      done: 'Done',
+      again: 'Again',
+      play: 'Play',
+      stop: 'Stop',
+      newWord: 'tap anywhere for a new word',
+      round: 'Round',
+      seconds: 's',
+      time: 'time',
+      pace: 'words/min',
+      pause: 'long pause',
+      pauses: 'long pauses',
+      faster: 'Faster.',
+      smoother: 'Smoother.',
+      keepGoing: 'Keep going.',
+      readyFor: 'Ready for {shape}?',
+      shapes: {
+        line: { name: 'One line', starters: ['Use “{word}” in one sentence.'] },
+        three: { name: 'Three', starters: ['Three things about “{word}”. First…', 'Second…', 'And finally…'] },
+        point: { name: 'Point', starters: ['The thing about “{word}” is…', 'Because…', 'For example…', 'So…'] },
+        story: { name: 'Story', starters: ['One time…', 'What I learned…', 'So now…'] },
+        bridge: { name: 'Bridge', starters: ['How is “{a}” like “{b}”? Because…'] },
+      },
     },
     practice: {
       title: 'Your Practice',
@@ -245,6 +295,7 @@ registerLanguage({
       bestStreak: 'best',
       weekdayLetters: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
       words: 'words',
+      talks: 'talks',
       practiced: 'practiced',
       clips: 'clips',
       recent: 'Recent',
@@ -255,4 +306,6 @@ registerLanguage({
     },
   },
   generateWord: () => generate() as string,
+  generateTalkWord,
+  syllablesPerWord: 1.35,
 });

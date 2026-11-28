@@ -1,16 +1,16 @@
 'use client';
 
-import { Type, Zap, Flame, BarChart3, SlidersHorizontal, Info, Languages } from 'lucide-react';
+import { Type, Zap, MessageCircle, BarChart3, SlidersHorizontal, Info, Languages } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getAllLanguages } from '../lib/languages/registry';
 import type { LanguageCode } from '../lib/languages/registry';
 
-export type AppMode = 'words' | 'twisters' | 'warmup' | 'practice' | 'settings' | 'about' | 'paywall';
+export type AppMode = 'words' | 'twisters' | 'talk' | 'practice' | 'settings' | 'about' | 'paywall';
 
 const NAV_ITEMS = [
   { id: 'words',    Icon: Type              },
   { id: 'twisters', Icon: Zap               },
-  { id: 'warmup',   Icon: Flame             },
+  { id: 'talk',     Icon: MessageCircle     },
   { id: 'practice', Icon: BarChart3         },
   { id: 'settings', Icon: SlidersHorizontal },
   { id: 'about',    Icon: Info              },
@@ -19,9 +19,12 @@ const NAV_ITEMS = [
 export function TopBar({
   mode,
   onMenuSelect,
+  dimmed = false,
 }: {
   mode: AppMode;
   onMenuSelect: (id: string) => void;
+  /** Fade the bar while a talk is live, so the word and starters hold focus. */
+  dimmed?: boolean;
 }) {
   const { lang, setLanguageCode } = useLanguage();
   const allLanguages = getAllLanguages();
@@ -37,7 +40,7 @@ export function TopBar({
     // dir="ltr" keeps icons in their fixed positions for every language
     <div
       dir="ltr"
-      className="absolute top-6 inset-x-0 z-20 flex justify-center pointer-events-none"
+      className={`absolute top-6 inset-x-0 z-20 flex justify-center pointer-events-none transition-opacity duration-500 ${dimmed ? 'opacity-30' : 'opacity-100'}`}
     >
       <div
         data-onb="modes"

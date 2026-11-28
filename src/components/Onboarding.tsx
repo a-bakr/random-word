@@ -7,8 +7,7 @@ import {
   Sparkles,
   Type,
   Repeat2,
-  Wind,
-  Lightbulb,
+  MessageCircle,
   Mic,
   LayoutGrid,
   ALargeSmall,
@@ -17,7 +16,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { useLanguage } from '../contexts/LanguageContext';
 
-type StepMode = 'words' | 'twisters' | 'warmup';
+type StepMode = 'words' | 'twisters' | 'talk';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -25,8 +24,7 @@ const ICONS = {
   spark: Sparkles,
   words: Type,
   twisters: Repeat2,
-  warmup: Wind,
-  tips: Lightbulb,
+  talk: MessageCircle,
   mic: Mic,
   controls: LayoutGrid,
   text: ALargeSmall,

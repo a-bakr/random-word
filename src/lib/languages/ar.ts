@@ -1,7 +1,5 @@
 import { registerLanguage } from './registry';
 import type { WordDifficulty } from './registry';
-import type { Tip } from '../tips';
-import type { WarmupExercise } from '../warmup';
 import type { Twister } from '../twisters';
 
 // ─── Arabic word list ──────────────────────────────────────────────────────────
@@ -1353,155 +1351,6 @@ function generateArabicWord(opts?: { difficulty?: WordDifficulty }): string {
   return list[Math.floor(Math.random() * list.length)].text;
 }
 
-// ─── Arabic coaching tips ─────────────────────────────────────────────────────
-
-const arVocalTips: Tip[] = [
-  {
-    label: 'وَقْفَة',
-    category: 'vocal',
-    title: 'الوَقْفَة',
-    description: 'الصَّمت بعد الكلمة المحورية يحمل وزناً أكبر من الكلمة ذاتها.',
-    example: '"الصَّبر… [وقفة] مفتاح… [وقفة] الفَرَج."',
-    instruction: 'قُل الكلمة، ثم توقف تماماً لثانية واحدة. دعها تستقر قبل المُضي.',
-  },
-  {
-    label: 'تَمَهَّل',
-    category: 'vocal',
-    title: 'وَتِيرَة الكَلَام',
-    description: 'كلما كانت النقطة أهم، كان عليك التحدث بشكل أبطأ.',
-    example: '"هذا… هو… أهمّ ما سأقوله."',
-    instruction: 'قُل كل مقطع بتعمُّد. لا تتسرَّع.',
-  },
-  {
-    label: 'ارفع صوتك',
-    category: 'vocal',
-    title: 'حَجْم الصَّوْت',
-    description: 'الحجم هو الثقة بصوت مسموع. الرفع درجتين يُظهر الثقة بالنفس.',
-    example: '"أنا أؤمن بهذا." (50٪) مقابل "أنا أُؤْمِن بهذا!" (90٪)',
-    instruction: 'قُل الكلمة بنصف الصوت، ثم بالصوت كاملاً. أحسس الفرق.',
-  },
-  {
-    label: 'غَنِّها',
-    category: 'vocal',
-    title: 'النَّبْرَة واللَّحْن',
-    description: 'الرتابة تُفقد الانتباه. دع نبرتك ترتفع وتنخفض كالموسيقى.',
-    example: '"أليس هذا ↗ رائعاً ↘" — ارفع عند الذروة، انخفض للهبوط.',
-    instruction: 'قُل الكلمة مع رفع النبرة في النصف الأول وخفضها في الثاني.',
-  },
-  {
-    label: 'أَحسِسْها',
-    category: 'vocal',
-    title: 'طَرِيقَة الأَدَاء',
-    description: 'تعبيرات وجهك هي ريموت كنترول صوتك. المشاعر تقود الأداء.',
-    example: 'قُل "رائع" بدفء. ثم قلها بسخرية. نفس الكلمة، عالَم مختلف.',
-    instruction: 'اختر مشاعر — دافئ، فضولي، حازم — وقُل الكلمة من ذلك المكان.',
-  },
-];
-
-const arFrameworkTips: Tip[] = [
-  {
-    label: 'ن.م.ن',
-    category: 'framework',
-    title: 'نقطة ← مثال ← نقطة',
-    description: 'أوضح هيكل لأي فكرة منطوقة.',
-    example: '"الممارسة مهمة. [الرياضيون يتدربون لسنوات.] لهذا الممارسة مهمة."',
-    instruction: 'قُل نقطتك باستخدام هذه الكلمة، أعطِ مثالاً واحداً، ثم كرر النقطة.',
-  },
-  {
-    label: '3-2-1',
-    category: 'framework',
-    title: 'حِيلَة 3-2-1',
-    description: 'عند الارتجال: اختر 3 خطوات، أو 2 نوعين، أو الشيء الواحد.',
-    example: '"ثمة 3 طرق للنظر إلى هذا: الصوت، والمعنى، والإحساس."',
-    instruction: 'استخدم هذه الكلمة موضوعاً. تحدث 30 ثانية بإطار "3 خطوات".',
-  },
-  {
-    label: 'قِصَّة',
-    category: 'framework',
-    title: 'حَادِثَة ← نُقْطَة ← رَابِط',
-    description: 'كل القصص العظيمة لها ثلاثة أجزاء: ما حدث، ماذا يعني، ولماذا يهمّ.',
-    example: '"نطقت كلمة بشكل خاطئ في اجتماع. [حادثة] الكلمات تشكّل التصور. [نقطة] لهذا نتدرب. [رابط]"',
-    instruction: 'احكِ قصة من 20 ثانية باستخدام هذه الكلمة كمحفِّز.',
-  },
-  {
-    label: '5 أجزاء',
-    category: 'framework',
-    title: 'هَيْكَل خَمْسَة أَجزَاء',
-    description: 'مقدمة 12.5٪ ← أ 25٪ ← ب 25٪ ← ج 25٪ ← خاتمة 12.5٪',
-    example: 'افتح بخطاف، قدِّم ثلاث نقاط واضحة، أغلق بالعودة إلى الخطاف.',
-    instruction: 'خطِّط رداً من 60 ثانية بهذا الهيكل. قُله بصوت عالٍ الآن.',
-  },
-];
-
-const arArchetypeTips: Tip[] = [
-  {
-    label: 'مُحَفِّز',
-    category: 'archetype',
-    title: 'المُحَفِّز',
-    description: 'طاقة عالية. سلاسة. أنت تخلق إحساساً بالإمكانية.',
-    example: '"هذه الكلمة — هذه الكلمة وحدها — تستطيع أن تغيّر نظرة شخص إليك للأبد."',
-    instruction: 'قُل الكلمة وكأنك تُلهم حشداً. دع الطاقة تتصاعد.',
-  },
-  {
-    label: 'مُعَلِّم',
-    category: 'archetype',
-    title: 'المُعَلِّم',
-    description: 'أبطأ. حيادي. أنت تُقدِّم الفهم بدقة.',
-    example: '"لاحظ أين يقع لسانك على كل مقطع. هذا هو النطق."',
-    instruction: 'قُل الكلمة وكأنك تعلِّمها لأول مرة. بتعمُّد وإتقان.',
-  },
-  {
-    label: 'مُدَرِّب',
-    category: 'archetype',
-    title: 'المُدَرِّب',
-    description: 'قصير. قوي. حازم. أنت تدفع شخصاً ليتجاوز نفسه.',
-    example: '"مجدداً. بصوت أعلى. امتلكها."',
-    instruction: 'قُل الكلمة كأمر. مباشر، بلا تليين.',
-  },
-  {
-    label: 'صَدِيق',
-    category: 'archetype',
-    title: 'الصَّدِيق',
-    description: 'طبيعي. دافئ. موسيقي. أنت تتواصل، لا تؤدي.',
-    example: '"تعرف ما المضحك في هذه الكلمة؟ صوتها يشبه تماماً معناها."',
-    instruction: 'قُل الكلمة وكأنك تشاركها مع شخص تثق به. مرتاح، حقيقي.',
-  },
-];
-
-// ─── Arabic warmup exercises ──────────────────────────────────────────────────
-// 20 exercises — breathing(4) physical(3) resonance(3) articulation(4) pitch(3) projection(3)
-// Exercise #13 replaces "Red Lorry" with an Arabic articulation drill.
-// Exercise #20 replaces "Good Morning" with صباح الخير.
-
-const ARABIC_WARMUP: WarmupExercise[] = [
-  // breathing
-  { id: 'ar-w001', category: 'breathing',    title: 'التنفُّس المربَّع', instruction: 'تنفَّس 4 عدَّات. أمسك 4. أخرج 4. أمسك 4. أحسس بتوسُّع بطنك.',        example: 'واحد... اثنان... ثلاثة... أربعة...' },
-  { id: 'ar-w002', category: 'breathing',    title: 'الزفير الصافر',    instruction: 'خذ نفساً عميقاً، ثم أخرجه ببطء على سسسس طويلة. اجعلها تدوم 10 ثوانٍ.', example: 'سسسسسسسسسسسس...' },
-  { id: 'ar-w003', category: 'breathing',    title: 'الزفير المريح',    instruction: 'خذ نفساً ضخماً، ثم أخرجه على آهههه مريحة. دع كل شيء يهبط.',             example: 'آهههههههه...' },
-  { id: 'ar-w004', category: 'breathing',    title: 'اهتزاز الشفتين',  instruction: 'أخرج الهواء عبر شفتين مرتخيتين لتحدث رفرفة. أبقِ فكَّك ناعماً.',        example: 'بررررررررر...' },
-  // physical
-  { id: 'ar-w005', category: 'physical',     title: 'تدوير الرقبة',    instruction: 'دوِّر رأسك ببطء في دائرة واسعة، اتجاهاً ثم الآخر. أحسس بالتمدُّد.' },
-  { id: 'ar-w006', category: 'physical',     title: 'تدليك الفك',      instruction: 'ضع أطراف أصابعك على مفصل الفك ودوِّر ببطء. دع فمك ينفتح.' },
-  { id: 'ar-w007', category: 'physical',     title: 'إخراج اللسان',    instruction: 'أخرج لسانك بأقصى ما يمكن. أمسك 3 ثوانٍ، ثم اسحبه. كرِّر.' },
-  // resonance
-  { id: 'ar-w008', category: 'resonance',    title: 'الطنين الصدري',   instruction: 'أصدر همهمة بنبرة منخفضة مريحة. أحسس الاهتزاز في صدرك. ضع يدك هناك.',   example: 'مممممممممم...' },
-  { id: 'ar-w009', category: 'resonance',    title: 'مـ-بَاه',          instruction: 'تناوب: همهمة طويلة مممممم، ثم انفجر في بَاه! دع الهمهمة تُطنِّن شفتيك.', example: 'مممممممم... بَاه! مممممممم... بَاه!' },
-  { id: 'ar-w010', category: 'resonance',    title: 'تثاؤب وزفير',     instruction: 'افتح فمك بتثاؤب كبير، ثم تنهَّد نزولاً في آهههه طويلة. التثاؤب يفتح حلقك.', example: 'آهههههههه...' },
-  // articulation
-  { id: 'ar-w011', category: 'articulation', title: 'فقاعات الشفتين',  instruction: 'أخرج هواء عبر شفتيك في بررررر طويل فقاعي. أبقِ رقبتك مرتخية.',          example: 'بررررررررر...' },
-  { id: 'ar-w012', category: 'articulation', title: 'بَ-دَ-غَ',         instruction: 'كرِّر بَ-دَ-غَ، بَ-دَ-غَ ببطء، ثم أسرع وأسرع. أحسس كل حرف يتفجَّر.',   example: 'بَ-دَ-غَ، بَ-دَ-غَ، بَ-دَ-غَ!' },
-  { id: 'ar-w013', category: 'articulation', title: 'كَيَّاك كَايِك',  instruction: 'قُل ببطء: كَيَّاك كَايِك. سرِّع. كَيَّاك كَايِك كَيَّاك. هيا!',        example: 'كَيَّاك كَايِك، كَيَّاك كَايِك!' },
-  { id: 'ar-w014', category: 'articulation', title: 'لَا لَا لَا',      instruction: 'حرِّك لسانك بسرعة على لَا-لَا-لَا-لَا. أبقِ فكَّك ثابتاً ولسانك مرتخياً.', example: 'لَا-لَا-لَا-لَا-لَا!' },
-  // pitch
-  { id: 'ar-w015', category: 'pitch',        title: 'صافرة الصوت',     instruction: 'أنزلق بصوتك من أدنى نبرة لديك إلى أعلاها. كالصافرة.',                    example: 'مم ↑↑↑ مم ↓↓↓' },
-  { id: 'ar-w016', category: 'pitch',        title: 'خمس درجات',       instruction: 'غنِّ مَا-مِي-مُو-مَا-مُو صعوداً بخمس درجات، ثم نزولاً. ارفع حنكك الناعم.', example: 'مَا-مِي-مُو-مَا-مُو' },
-  { id: 'ar-w017', category: 'pitch',        title: 'قفزة الأوكتاف',   instruction: 'اختر نبرة مريحة. اقفز أوكتاف أعلى. ثم عُد. تناوب بانسيابية.' },
-  // projection
-  { id: 'ar-w018', category: 'projection',   title: 'هَا هَا هَا',      instruction: 'قُل هَا من بطنك لا من حلقك. قصيرة، حادة، قوية. هَا! هَا! هَا! مجدداً!', example: 'هَا! هَا! هَا!' },
-  { id: 'ar-w019', category: 'projection',   title: 'عُدَّ عبر الغرفة', instruction: 'عُدَّ من واحد إلى عشرة وكأنك تنادي شخصاً في غرفة واسعة. أوصله إليه!',   example: 'وَاحِد! اثْنَان! ثَلَاثَة!' },
-  { id: 'ar-w020', category: 'projection',   title: 'صَبَاح الخَيْر',   instruction: 'قُل تحية الصباح برنين ونية. صَبَاح الخَيْر! امتلك الغرفة! أعِدها!',      example: 'صَبَاح الخَيْر!' },
-];
-
 // ─── Registration ─────────────────────────────────────────────────────────────
 
 // ─── Arabic tongue twisters ────────────────────────────────────────────────────
@@ -1554,7 +1403,7 @@ registerLanguage({
     nav: {
       words: 'كَلِمَات',
       twisters: 'أَلاعِيب',
-      warmup: 'إِحْمَاء',
+      talk: 'تَحَدُّث',
       tapMe: 'اِضْغَط هُنَا',
     },
     settings: {
@@ -1575,7 +1424,6 @@ registerLanguage({
       wordCentered: 'في المنتصف',
       wordRandom: 'عشوائي',
       timer: 'المؤقت',
-      coachingTips: 'نصائح التدريب',
       tutorial: 'الجولة التعريفية',
       replay: 'إعادة',
       on: 'مفعَّل',
@@ -1594,7 +1442,7 @@ registerLanguage({
       features: [
         'احفظ التسجيلات وكوّن سجلّاً',
         'سلاسل ونِسب وتتبّع للتقدّم',
-        'كل تمارين الإحماء والعِبارات والنصائح',
+        'أحاديث وعبارات وكلمات بلا حدود',
         'مزامنة عبر كل أجهزتك',
       ],
       yearly: 'سنوي',
@@ -1662,22 +1510,13 @@ registerLanguage({
           how: 'قُلها ببطء ← بسرعة. انقر السمّاعة لتسمعها ثم حاكِها.',
         },
         {
-          eyebrow: 'إحماء',
-          icon: 'warmup',
-          accent: 'sky',
-          mode: 'warmup',
-          title: 'هيِّئ صوتك أولاً',
-          body: '20 تمريناً موجّهاً — تنفُّس ورنين وإسقاط — تُوقظ آلتك الصوتية. مارسها قبل الجلسة، كما يُحمّي الرياضي قبل المباراة.',
-          how: 'انقر خلال الـ20 كلها. اتبع الصوت في كلٍّ منها.',
-        },
-        {
-          eyebrow: 'نصائح تدريبية',
-          icon: 'tips',
+          eyebrow: 'تحدّث',
+          icon: 'talk',
           accent: 'amber',
-          mode: 'words',
-          title: 'تقنية حقيقية، لقمةً لقمة',
-          body: 'بطاقات صغيرة تعرض تدريباً احترافياً — الوقفات والنبرة وأطر الخطابة وأنماط الصوت من أكاديمية STAGE لـ Vinh Giang. لا تكتفِ بقراءتها.',
-          how: 'انقر نصيحة ← جرّبها الآن في محاولتك التالية.',
+          mode: 'talk',
+          title: 'قُل شيئاً حقيقياً',
+          body: 'خذ كلمة، ثم اضغط مطوّلاً على الشاشة وتحدّث عنها. بدايات الجُمل ترشدك: فقط أكمل كلاً منها. ثم انقر «مرة أخرى» وقُلها في وقتٍ أقصر.',
+          how: 'اضغط مطوّلاً لتتحدّث · أفلِت لترى النتيجة.',
         },
         {
           eyebrow: 'صوتك',
@@ -1695,7 +1534,7 @@ registerLanguage({
           mode: 'words',
           spotlight: 'modes',
           title: 'بدّل وقتما تشاء',
-          body: 'في الأعلى: الكلمات وعبارات اللسان والإحماء هي أوضاع التدريب. والبقية تفتح سجلّ تدريبك والإعدادات والنبذة — والكرة الأرضية تبدّل اللغة.',
+          body: 'في الأعلى: الكلمات وعبارات اللسان والتحدّث هي أوضاع التدريب. والبقية تفتح سجلّ تدريبك والإعدادات والنبذة — والكرة الأرضية تبدّل اللغة.',
           how: 'انقر أيقونة للتنقّل بين الأوضاع.',
         },
         {
@@ -1742,7 +1581,7 @@ registerLanguage({
       appName: 'Faseeh',
       bioSubtitle: 'مهندس ذكاء اصطناعي · القاهرة، مصر',
       appTagline: 'تدرَّب على طريقة حديثك، كلمةً كلمة.',
-      appDescription: 'نصائح تدريبية مستوحاة من أكاديمية STAGE لـ Vinh Giang — أسس الصوت وأطر السرد وأساليب الخطابة مندمجة في ممارستك اليومية.',
+      appDescription: 'كلمات عشوائية وعبارات للسان وأحاديث قصيرة منظّمة. انقر، وتكلّم بصوتٍ عالٍ، وازدد طلاقةً كل يوم.',
       bioText: 'مهندس بنية تحوَّل إلى مهندس ذكاء اصطناعي. يبني حالياً AIDA — منصة متعددة الوكلاء تخدم أكثر من 10٬000 مهندس في إحدى أكبر شركات الاستشارات في العالم.',
       tapToClose: 'اضغط في أي مكان للإغلاق',
     },
@@ -1759,28 +1598,34 @@ registerLanguage({
       guest: 'ضيف',
       signOut: 'تسجيل الخروج',
     },
-    warmup: {
-      tapToContinue: 'اضغط في أي مكان للمتابعة',
-      resetExercise: 'إعادة إلى التمرين الأول',
-      of: 'من',
-      halfway: 'في المنتصف!',
-      finalStretch: 'الجولة الأخيرة!',
-      goingAgain: 'من البداية مجدداً!',
+    talk: {
+      hold: 'اضغط مطوّلاً في أي مكان لتتحدّث',
+      micFirst: 'أول مرة؟ اسمح بالميكروفون',
+      micBlocked: 'الميكروفون محظور. اسمح به من إعدادات المتصفح.',
+      holdLonger: 'واصل الضغط أثناء حديثك',
+      slideToLock: 'اسحب لأعلى للتثبيت',
+      done: 'تمّ',
+      again: 'مرة أخرى',
+      play: 'استمع',
       stop: 'إيقاف',
-      play: 'تشغيل',
-      catBreathing: '🌬 تنفُّس',
-      catPhysical: '💪 تمدُّد',
-      catResonance: '🎵 رنين',
-      catArticulation: '👅 نطق',
-      catPitch: '🎼 نبرة',
-      catProjection: '📢 إسقاط',
-    },
-    tips: {
-      vocal: 'أساس صوتي',
-      framework: 'إطار',
-      archetype: 'نمط',
-      tapToDismiss: 'اضغط في أي مكان للإغلاق',
-      tryNow: 'جرّبها الآن ←',
+      newWord: 'اضغط في أي مكان لكلمة جديدة',
+      round: 'الجولة',
+      seconds: 'ث',
+      time: 'الوقت',
+      pace: 'كلمة/دقيقة',
+      pause: 'وقفة طويلة',
+      pauses: 'وقفات طويلة',
+      faster: 'أسرع.',
+      smoother: 'أكثر انسيابية.',
+      keepGoing: 'واصل.',
+      readyFor: 'جاهز لـ«{shape}»؟',
+      shapes: {
+        line: { name: 'جملة', starters: ['استخدم «{word}» في جملة واحدة.'] },
+        three: { name: 'ثلاثة', starters: ['ثلاثة أشياء عن «{word}». أولاً…', 'ثانياً…', 'وأخيراً…'] },
+        point: { name: 'رأي', starters: ['رأيي في «{word}» أنّ…', 'لأنّ…', 'مثلاً…', 'لذلك…'] },
+        story: { name: 'قصة', starters: ['ذات مرة…', 'تعلّمت أنّ…', 'والآن…'] },
+        bridge: { name: 'جسر', starters: ['بين «{a}» و«{b}» شَبَه، لأنّ…'] },
+      },
     },
     practice: {
       title: 'ممارستك',
@@ -1788,6 +1633,7 @@ registerLanguage({
       bestStreak: 'الأفضل',
       weekdayLetters: ['ن', 'ث', 'ر', 'خ', 'ج', 'س', 'ح'],
       words: 'كلمات',
+      talks: 'أحاديث',
       practiced: 'تدرّبت',
       clips: 'مقاطع',
       recent: 'الأخيرة',
@@ -1798,11 +1644,7 @@ registerLanguage({
     },
   },
   generateWord: generateArabicWord,
+  generateTalkWord: difficulty => generateArabicWord({ difficulty }),
+  syllablesPerWord: 2.3,
   twisters: ARABIC_TWISTERS,
-  warmupExercises: ARABIC_WARMUP,
-  tips: {
-    vocal: arVocalTips,
-    framework: arFrameworkTips,
-    archetype: arArchetypeTips,
-  },
 });

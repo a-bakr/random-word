@@ -20,7 +20,7 @@ export function useRecordings() {
     };
   }, []);
 
-  const addRecording = useCallback((blob: Blob, transcript: string) => {
+  const addRecording = useCallback((blob: Blob, transcript: string): number => {
     const url = URL.createObjectURL(blob);
     const id = Date.now();
     const audio = new Audio(url);
@@ -29,6 +29,7 @@ export function useRecordings() {
     recordingCountRef.current += 1;
     const num = recordingCountRef.current;
     setRecordings(prev => [...prev, { id, url, transcript, num }]);
+    return id;
   }, []);
 
   const removeRecording = useCallback((id: number) => (e: React.MouseEvent) => {

@@ -18,14 +18,15 @@ export const BILLING_ENABLED = true;
 export type Tier = 'trial' | 'free' | 'premium';
 
 /** What the free tier may generate per local-calendar day. */
-export type Quota = 'words' | 'twisters' | 'warmups';
+export type Quota = 'words' | 'twisters' | 'talks';
 
 export const TRIAL_DAYS = 7;
 
 export const FREE_LIMITS: Record<Quota, number> = {
   words: 5,
   twisters: 1,
-  warmups: 1,
+  // A new Talk word counts; "Again" on the same word never does.
+  talks: 3,
 };
 
 // Subscription plans. `amount` is in piasters (EGP × 100), the unit Paymob expects.

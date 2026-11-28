@@ -1,7 +1,7 @@
 # Faseeh — User Guide
 
-Welcome to **Faseeh** — a calm little space to practice how you speak. No setup, no
-sign-up, no clutter. Just tap and start.
+Welcome to **Faseeh** — a calm little space to practice how you speak. Sign in with
+Google once, then just tap and start.
 
 ---
 
@@ -20,9 +20,9 @@ Switch between them using the icons at the **top of the screen**.
 
 | Icon | Mode | What it does |
 |------|------|--------------|
-| **A** (Type) | **Words** | Gives you one random word at a time to warm up your articulation. Great for a quick daily warm-up. |
+| **A** (Type) | **Words** | Gives you one random word at a time to say out loud, clearly. Great for articulation. |
 | **⚡** (Zap) | **Twisters** | Tongue twisters — full phrases that train your mouth and clarity. Each one **plays audio** so you can hear it first, then copy it. |
-| **🔥** (Flame) | **Warm-up** | A guided **20-step vocal warm-up** (breathing, pitch, projection, and more). Follow the picture and instructions, press play to hear the guide, then tap to move on. |
+| **💬** (Speech bubble) | **Talk** | A random word to **talk about** for 10–45 seconds. Sentence starters guide you. See how it went, then do it **Again** in less time. |
 
 ---
 
@@ -30,9 +30,40 @@ Switch between them using the icons at the **top of the screen**.
 
 - **Tap** → next word / twister / exercise.
 - **Swipe right** → next. **Swipe left** → go back to the previous one.
-- In **Twisters** and **Warm-up**, you can also tap the **right side** of the screen to
-  go forward and the **left side** to go back.
+- In **Twisters**, you can also tap the **right side** of the screen to go forward and
+  the **left side** to go back.
 - **Pull down** from the top → refresh the app.
+
+---
+
+## Talk mode 💬
+
+Talk turns a random word into a short, structured talk.
+
+1. **Tap** for a word. The first sentence starter is already showing, like
+   *"The thing about “coffee” is…"*.
+2. **Hold anywhere** and talk. A thin bar moves through the steps and shows the next
+   starter. Just finish each sentence. For longer talks, **slide your finger up** to
+   lock, then tap **Done** when you finish.
+3. **Let go** to see three numbers: **time**, **words per minute** (≈ means estimated
+   from your voice) and **long pauses** (silences over 2 seconds).
+4. Tap **Again** to say it once more in about a quarter less time. Each number shows
+   how it changed. Tap anywhere else for a new word.
+
+**Shapes.** The pill under the word is the shape of your talk. Tap it to switch:
+
+| Shape | Starters | Time |
+|------|----------|------|
+| **One line** | Use the word in one sentence. | 10s |
+| **Three** | First… · Second… · And finally… | 30s |
+| **Point** | The thing about … is… · Because… · For example… · So… | 45s |
+| **Story** | One time… · What I learned… · So now… | 45s |
+| **Bridge** | Two words: how is one like the other? | 20s |
+
+Everyone starts with **One line**. After five rounds on a shape, Faseeh offers the next
+one. As you get used to a shape, its starters shrink and then fade to dots.
+
+The three dots at the bottom-left fill as you finish talks — aim for **three a day**.
 
 ---
 
@@ -55,7 +86,7 @@ Want to hear yourself? You can record any time.
 ## The buttons, explained
 
 ### Top of screen
-- **Words / Twisters / Warm-up** — switch practice modes (see above).
+- **Words / Twisters / Talk** — switch practice modes (see above).
 - **⚙ Settings** — open your preferences.
 - **ⓘ About** — about the app and its creator.
 - **🌐 Language** — tap to switch language (English ⇄ Arabic). The app flips fully to
@@ -71,34 +102,21 @@ Want to hear yourself? You can record any time.
 
 ---
 
-## Coaching tips 💡
-
-As you practice, small **tip tags** may float near your word. Tap one to open a short
-coaching insight — vocal techniques, storytelling frameworks, and speaking styles
-(inspired by Vinh Giang's STAGE Academy). Tap **"try now"** to jump straight into
-recording yourself practicing it.
-
-You can show more, fewer, or no tips in **Settings → Coaching tips**.
-
----
-
 ## Settings ⚙
 
 - **Theme** — Light or Dark.
 - **Sound effects** — the little tap sound, On or Off.
 - **Words on screen** — show 1 word at a time, or several at once (up to ∞).
 - **Word display** — words appear where you **tap** (Random) or always in the **Center**.
-- **Coaching tips** — how many tips to show (Off, 1, 2, or 3).
-- **Account** — optionally **sign in with Google** to sync your progress across devices.
-  You don't need an account to use Faseeh — it works fully without one.
+- **Account** — you're signed in with Google; your progress follows you across devices.
 
 ---
 
 ## A simple daily routine
 
-1. Open **Warm-up** and do a few steps to loosen up. 🔥
-2. Switch to **Twisters**, listen, and repeat a handful. ⚡
-3. Finish in **Words**, recording yourself and playing it back. 🎤
+1. Start in **Twisters**: listen, and repeat a handful. ⚡
+2. Switch to **Words** and say a few out loud, clearly. 🔤
+3. Finish in **Talk**: three talks, each with one **Again**. 💬
 
 Two or three minutes a day is enough. Speak clearly, breathe, and have fun with it.
 

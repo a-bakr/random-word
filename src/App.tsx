@@ -17,21 +17,18 @@ import { useVoiceRecognition } from './hooks/useVoiceRecognition';
 import { useRecordings } from './hooks/useRecordings';
 import { twisters as englishTwisters, type Twister } from './lib/twisters';
 import { playTwister, stopTwister, subscribeTwisterPlaying } from './lib/twisterAudio';
-import { playWarmup, stopWarmup, subscribeWarmupPlaying } from './lib/warmupAudio';
-import { useWarmup } from './hooks/useWarmup';
+import { getAudioContext } from './lib/sounds';
+import { useTalk } from './hooks/useTalk';
 
 import { TopBar, type AppMode } from './components/TopBar';
 import { WordItem } from './components/WordItem';
 import { TwisterItem } from './components/TwisterItem';
-import { WarmupItem } from './components/WarmupItem';
-import { WarmupProgress } from './components/WarmupProgress';
+import { TalkStage } from './components/TalkStage';
 import { RecordingArea } from './components/RecordingArea';
 import { TranscriptOverlay } from './components/TranscriptOverlay';
 import { TranscriptCard } from './components/TranscriptCard';
 import { HintOverlay } from './components/HintOverlay';
 import { TimerBar } from './components/TimerBar';
-import { CoachingTips } from './components/CoachingTips';
-import { TipOverlay } from './components/TipOverlay';
 import { SettingsScreen } from './components/SettingsScreen';
 import { AboutScreen } from './components/AboutScreen';
 import { PracticeScreen } from './components/PracticeScreen';
@@ -39,24 +36,21 @@ import { PaywallScreen } from './components/PaywallScreen';
 import { LoginScreen } from './components/LoginScreen';
 import { Onboarding } from './components/Onboarding';
 import { isAdminEmail } from './lib/admin';
-import { useTips } from './hooks/useTips';
-import type { Tip } from './lib/tips';
 
 export default function App() {
   const [words, setWords] = useState<WordEntry[]>([]);
   const [twister, setTwister] = useState<{ entry: Twister; key: number } | null>(null);
   const [maxWords, setMaxWords] = useLocalStorage('maxWords', 1);
-  const [tipCount, setTipCount] = useLocalStorage('tipCount', 1);
   const [fontSize, setFontSize] = useLocalStorage('fontSize', 80);
   const [duration, setDuration] = useLocalStorage('timerDuration', 60);
   const [timerEnabled, setTimerEnabled] = useLocalStorageBool('timerEnabled', true);
   const [isTwisterMode, setIsTwisterMode] = useLocalStorageBool('twisterMode', false);
-  const [isWarmupMode, setIsWarmupMode] = useLocalStorageBool('warmupMode', false);
+  const [isTalkMode, setIsTalkMode] = useLocalStorageBool('talkMode', false);
   const [centeredWord, setCenteredWord] = useLocalStorageBool('centeredWord', false);
   const [lastTwisterId, setLastTwisterId] = useLocalStorageStr('lastTwisterId', '');
   const [lastWordText, setLastWordText] = useLocalStorageStr('lastWordText', '');
   const [twisterOrder, setTwisterOrder] = useState<string[]>([]);
-  const contentMode: 'words' | 'twisters' | 'warmup' = isWarmupMode ? 'warmup' : isTwisterMode ? 'twisters' : 'words';
+  const contentMode: 'words' | 'twisters' | 'talk' = isTalkMode ? 'talk' : isTwisterMode ? 'twisters' : 'words';
 
   const [isDark, setIsDark] = useState(false);
   const [hasClicked, setHasClicked] = useState(false);
@@ -65,9 +59,6 @@ export default function App() {
   const [timerKey, setTimerKey] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [isTwisterPlaying, setIsTwisterPlaying] = useState(false);
-  const [isWarmupPlaying, setIsWarmupPlaying] = useState(false);
-  const [warmupHasAdvanced, setWarmupHasAdvanced] = useState(false);
-  const [openTip, setOpenTip] = useState<Tip | null>(null);
   const [panel, setPanel] = useState<'settings' | 'about' | 'practice' | 'paywall' | null>(null);
   // Where the paywall was opened from, so its back arrow returns there
   // ('settings' → back to Settings; 'app' → back to the practice screen).
@@ -90,8 +81,7 @@ export default function App() {
   const closePaywall = () => setPanel(paywallFrom === 'settings' ? 'settings' : null);
 
   const activeTwisters = lang.twisters ?? englishTwisters;
-  const { activeTips, rotateTips } = useTips(tipCount);
-  const warmup = useWarmup();
+  const talk = useTalk(lang);
 
   const voice = useVoiceRecognition(lang.speechRecognitionCode);
   const rec = useRecordings();
@@ -107,6 +97,12 @@ export default function App() {
   const pullYRef = useRef(0);
   const swipeStartXRef = useRef(0);
   const swipeDirRef = useRef<'h' | 'v' | null>(null);
+  const pointerDownRef = useRef(false);
+  // Talk mode: whether the live round is locked (finger can lift), and what to do with
+  // the recording once MediaRecorder hands it over ('attach' to the result, or 'discard'
+  // a hold that was too short).
+  const talkLockedRef = useRef(false);
+  const talkRecordingRef = useRef<'attach' | 'discard' | null>(null);
 
   // Word history for backward navigation (up to 20 words)
   const wordHistoryRef = useRef<WordEntry[]>([]);
@@ -121,7 +117,7 @@ export default function App() {
   const langTwisterCacheRef = useRef<Record<string, string>>({});
 
   const sessionStartRef = useRef<number>(Date.now());
-  const countersRef = useRef({ words: 0, twisters: 0, recordings: 0, mode_toggles: 0 });
+  const countersRef = useRef({ words: 0, twisters: 0, talks: 0, recordings: 0, mode_toggles: 0 });
   const sessionEndedRef = useRef(false);
 
   useEffect(() => {
@@ -169,7 +165,12 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => subscribeTwisterPlaying(setIsTwisterPlaying), []);
-  useEffect(() => subscribeWarmupPlaying(setIsWarmupPlaying), []);
+
+  // Talk mode always opens on a word (the last one shown, or a fresh one).
+  useEffect(() => {
+    if (contentMode === 'talk') talk.ensureWord();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contentMode]);
 
   // Restore last content on page refresh
   useEffect(() => {
@@ -186,7 +187,7 @@ export default function App() {
           setHasClicked(true);
         }
       }
-    } else if (!isTwisterMode && !isWarmupMode && lastWordText) {
+    } else if (!isTwisterMode && !isTalkMode && lastWordText) {
       const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const entry: WordEntry = {
         text: lang.generateWord(),
@@ -245,24 +246,26 @@ export default function App() {
       langTwisterCacheRef.current[lang.code] = next.id;
       setLastTwisterId(next.id);
       setTwister({ entry: next, key: Date.now() });
+    } else if (contentMode === 'talk') {
+      talk.onLanguageChange();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang.code]);
 
   const doGenerate = (x = window.innerWidth / 2, y = window.innerHeight / 2) => {
     if (panel !== null) return;
-    if (openTip) { setOpenTip(null); return; }
     if (!hasClicked) {
       setHasClicked(true);
       track('hint_dismissed');
     }
 
-    if (contentMode === 'warmup') {
-      if (!entitlement.tryConsume('warmups')) { openPaywall('app'); return; }
-      warmup.advance();
-      stopWarmup();
-      setWarmupHasAdvanced(true);
+    if (contentMode === 'talk') {
+      if (talk.phase === 'talking') return;
+      // Re-showing a word from history is free; only a brand-new word counts.
+      if (!talk.canStepForward && !entitlement.tryConsume('talks')) { openPaywall('app'); return; }
       if (isSoundEnabled) playPopSound();
+      if (!talk.canStepForward) countersRef.current.words++;
+      talk.newWord();
       return;
     }
 
@@ -306,7 +309,6 @@ export default function App() {
       setLastTwisterId(next.id);
       setTwister({ entry: next, key: Date.now() });
       playTwister(next.id);
-      rotateTips();
       return;
     }
 
@@ -320,7 +322,6 @@ export default function App() {
       setWords(history.slice(displayStart, newPos + 1));
       setLastWordText(history[newPos].text);
       langWordCacheRef.current = { [lang.code]: history[newPos].text };
-      rotateTips();
       return;
     }
 
@@ -339,17 +340,15 @@ export default function App() {
     langWordCacheRef.current = { [lang.code]: word };
     track('word_generated', { word, mode: 'words', language: lang.code });
     countersRef.current.words++;
-    rotateTips();
     const displayStart = Math.max(0, updatedHistory.length - maxWords);
     setWords(updatedHistory.slice(displayStart));
   };
 
   const doGoBack = () => {
     if (panel !== null) return;
-    if (contentMode === 'warmup') {
-      warmup.goBack();
-      stopWarmup();
-      if (isSoundEnabled) playPopSound();
+    if (contentMode === 'talk') {
+      if (talk.phase === 'talking') return;
+      if (talk.goBack() && isSoundEnabled) playPopSound();
       return;
     }
     if (contentMode === 'twisters') {
@@ -381,7 +380,10 @@ export default function App() {
 
   const handleScreenClick = (e: React.MouseEvent) => {
     if (holdFiredRef.current) { holdFiredRef.current = false; return; }
-    if (contentMode === 'words') {
+    if (contentMode === 'talk') {
+      // While a locked talk runs, stray taps do nothing; Done ends it.
+      if (talk.phase !== 'talking') doGenerate();
+    } else if (contentMode === 'words') {
       doGenerate(e.clientX, e.clientY);
     } else {
       if (e.clientX > window.innerWidth / 2) doGenerate(e.clientX, e.clientY);
@@ -445,14 +447,16 @@ export default function App() {
   };
 
   const handleMenuSelect = (id: string) => {
-    if (id === 'words')         { setPanel(null); stopTwister(); stopWarmup(); setIsTwisterMode(false); setIsWarmupMode(false); }
-    else if (id === 'twisters') { setPanel(null); stopWarmup(); setIsTwisterMode(true); setIsWarmupMode(false); }
-    else if (id === 'warmup')   { setPanel(null); stopTwister(); setIsWarmupMode(true); setIsTwisterMode(false); }
+    // Leaving a live talk (or any recording) ends it first.
+    if (isRecordingRef.current && id !== contentMode) void doStopRecording();
+    if (id === 'words')         { setPanel(null); stopTwister(); setIsTwisterMode(false); setIsTalkMode(false); }
+    else if (id === 'twisters') { setPanel(null); setIsTwisterMode(true); setIsTalkMode(false); }
+    else if (id === 'talk')     { setPanel(null); stopTwister(); setIsTalkMode(true); setIsTwisterMode(false); }
     else if (id === 'practice') setPanel(p => p === 'practice' ? null : 'practice');
     else if (id === 'settings') setPanel(p => p === 'settings' ? null : 'settings');
     else if (id === 'about')    setPanel(p => p === 'about' ? null : 'about');
 
-    if ((id === 'words' || id === 'twisters' || id === 'warmup') && id !== contentMode) {
+    if ((id === 'words' || id === 'twisters' || id === 'talk') && id !== contentMode) {
       track('mode_changed', { mode: id, from: contentMode, language: lang.code });
       countersRef.current.mode_toggles++;
     }
@@ -479,9 +483,9 @@ export default function App() {
 
   // Onboarding drives the live mode behind its card. Switches mode + seeds preview
   // content without touching the free-tier quota or the paywall.
-  const onboardingEnterStep = useCallback((m: 'words' | 'twisters' | 'warmup') => {
+  const onboardingEnterStep = useCallback((m: 'words' | 'twisters' | 'talk') => {
     if (m === 'twisters') {
-      setIsTwisterMode(true); setIsWarmupMode(false); stopWarmup();
+      setIsTwisterMode(true); setIsTalkMode(false);
       if (!twister && twisterOrder.length) {
         const first = activeTwisters.find(t => t.id === twisterOrder[0]);
         if (first) {
@@ -491,28 +495,31 @@ export default function App() {
         }
       }
       setHasClicked(true);
-    } else if (m === 'warmup') {
-      setIsWarmupMode(true); setIsTwisterMode(false); stopTwister();
+    } else if (m === 'talk') {
+      setIsTalkMode(true); setIsTwisterMode(false); stopTwister();
       setHasClicked(true);
     } else {
-      setIsTwisterMode(false); setIsWarmupMode(false); stopTwister(); stopWarmup();
+      setIsTwisterMode(false); setIsTalkMode(false); stopTwister();
       seedPreviewWord();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [twister, twisterOrder, activeTwisters, words.length, isDark, lang]);
 
   const finishOnboarding = () => {
-    setIsTwisterMode(false); setIsWarmupMode(false); stopTwister(); stopWarmup();
+    setIsTwisterMode(false); setIsTalkMode(false); stopTwister();
     seedPreviewWord();
     setOnboarded(true);
   };
 
-  const doStartRecording = async () => {
+  const doStartRecording = async (): Promise<boolean> => {
+    if (isRecordingRef.current) return false;
+    const forTalk = contentMode === 'talk';
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      return;
+      if (forTalk) talk.setNotice('micBlocked');
+      return false;
     }
 
     audioChunksRef.current = [];
@@ -524,11 +531,15 @@ export default function App() {
     };
 
     mediaRecorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const talkAction = talkRecordingRef.current;
+      talkRecordingRef.current = null;
+      if (talkAction === 'discard') return;
       const mimeType = mediaRecorder.mimeType || 'audio/webm';
       const blob = new Blob(audioChunksRef.current, { type: mimeType });
       const transcript = voice.transcriptRef.current;
-      rec.addRecording(blob, transcript);
-      stream.getTracks().forEach(t => t.stop());
+      const id = rec.addRecording(blob, transcript);
+      if (talkAction === 'attach') talk.attachRecording(id);
     };
 
     mediaRecorder.start();
@@ -537,15 +548,32 @@ export default function App() {
     track('recording_started');
     isRecordingRef.current = true;
     setIsRecording(true);
+
+    if (forTalk) {
+      talkLockedRef.current = false;
+      talk.begin(stream);
+      // The finger already lifted (e.g. to answer the mic permission prompt):
+      // lock the round so it keeps going until Done.
+      if (!pointerDownRef.current) { talkLockedRef.current = true; talk.lock(); }
+    }
+    return true;
   };
 
   const doStopRecording = async () => {
+    if (!isRecordingRef.current) return;
+    isRecordingRef.current = false;
     const duration_ms = Date.now() - recordingStartRef.current;
     track('recording_stopped', { duration_ms });
     countersRef.current.recordings++;
-    await voice.stop();
+    const transcript = (await voice.stop()) ?? '';
+    if (talk.isLive()) {
+      const kept = talk.finish(transcript);
+      talkRecordingRef.current = kept ? 'attach' : 'discard';
+      if (kept) countersRef.current.talks++;
+      talkLockedRef.current = false;
+      voice.clearTranscript();
+    }
     mediaRecorderRef.current?.stop();
-    isRecordingRef.current = false;
     setIsRecording(false);
   };
 
@@ -559,9 +587,21 @@ export default function App() {
     await doStopRecording();
   };
 
+  const toggleTalkPlayback = () => {
+    const id = talk.result?.recordingId;
+    if (id == null) return;
+    rec.togglePlayback(id)({ stopPropagation() {} } as React.MouseEvent);
+  };
+
   const handlePointerDown = (e: React.PointerEvent) => {
     if (panel !== null) return;
     if ((e.target as Element).closest('button, a, [role="button"]')) return;
+    pointerDownRef.current = true;
+    // A recording is already running (mic button, or a locked talk): no new hold.
+    if (isRecordingRef.current) return;
+    // Wake the shared AudioContext inside the gesture (iOS needs this) so the
+    // talk meter can read the mic once recording starts.
+    if (contentMode === 'talk') { try { getAudioContext(); } catch { /* no audio */ } }
     pullStartYRef.current = e.clientY;
     swipeStartXRef.current = e.clientX;
     swipeDirRef.current = null;
@@ -578,6 +618,17 @@ export default function App() {
     if (panel !== null) return;
     const deltaX = e.clientX - swipeStartXRef.current;
     const deltaY = e.clientY - pullStartYRef.current;
+
+    // Talk: slide up while holding to lock the round, like a voice note.
+    if (
+      contentMode === 'talk' && holdFiredRef.current && isRecordingRef.current &&
+      !talkLockedRef.current && deltaY < -70
+    ) {
+      talkLockedRef.current = true;
+      talk.lock();
+      try { navigator.vibrate?.(15); } catch { /* unsupported */ }
+      return;
+    }
 
     if (!swipeDirRef.current && (Math.abs(deltaX) > 8 || deltaY > 8)) {
       swipeDirRef.current = Math.abs(deltaX) > Math.abs(deltaY) * 1.2 ? 'h' : 'v';
@@ -596,9 +647,17 @@ export default function App() {
   };
 
   const handlePointerUp = async (e: React.PointerEvent) => {
+    pointerDownRef.current = false;
     if (panel !== null) return;
     if (holdTimerRef.current) { clearTimeout(holdTimerRef.current); holdTimerRef.current = null; }
-    if (holdFiredRef.current && isRecordingRef.current) { await doStopRecording(); }
+    const heldToTalk = holdFiredRef.current;
+    if (heldToTalk && isRecordingRef.current && !talkLockedRef.current) { await doStopRecording(); }
+
+    // A hold in Talk mode is never also a swipe.
+    if (contentMode === 'talk' && heldToTalk) {
+      swipeDirRef.current = null;
+      return;
+    }
 
     const deltaX = e.clientX - swipeStartXRef.current;
 
@@ -619,8 +678,9 @@ export default function App() {
   };
 
   const handlePointerCancel = async () => {
+    pointerDownRef.current = false;
     if (holdTimerRef.current) { clearTimeout(holdTimerRef.current); holdTimerRef.current = null; }
-    if (holdFiredRef.current && isRecordingRef.current) { await doStopRecording(); }
+    if (holdFiredRef.current && isRecordingRef.current && !talkLockedRef.current) { await doStopRecording(); }
     holdFiredRef.current = false;
     isPullingRef.current = false;
     pullYRef.current = 0;
@@ -654,9 +714,9 @@ export default function App() {
         </defs>
       </svg>
 
-      <TopBar mode={mode} onMenuSelect={handleMenuSelect} />
+      <TopBar mode={mode} onMenuSelect={handleMenuSelect} dimmed={panel === null && contentMode === 'talk' && talk.phase === 'talking'} />
 
-      {panel === null && contentMode !== 'warmup' && <div
+      {panel === null && contentMode !== 'talk' && <div
         data-onb="pace"
         className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2"
         onClick={e => e.stopPropagation()}
@@ -680,10 +740,10 @@ export default function App() {
       </div>}
 
       <AnimatePresence>
-        {panel === null && !openTip && contentMode === 'words' && words.map(word => (
+        {panel === null && contentMode === 'words' && words.map(word => (
           <WordItem key={word.id} word={word} fontSize={fontSize} centered={centeredWord} />
         ))}
-        {panel === null && !openTip && contentMode === 'twisters' && twister && (
+        {panel === null && contentMode === 'twisters' && twister && (
           <TwisterItem
             key={twister.key}
             id={String(twister.key)}
@@ -694,27 +754,36 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {panel === null && contentMode === 'warmup' && (
-        <WarmupItem
-          key={warmup.index}
-          exercise={warmup.exercise}
-          isPlaying={isWarmupPlaying}
-          onTogglePlay={e => { e.stopPropagation(); isWarmupPlaying ? stopWarmup() : playWarmup(warmup.exercise.audioId ?? warmup.exercise.id); }}
-          hasAdvanced={warmupHasAdvanced}
-        />
-      )}
-      {panel === null && contentMode === 'warmup' && (
-        <WarmupProgress
-          index={warmup.index}
-          total={warmup.total}
-          onReset={e => { e.stopPropagation(); warmup.reset(); stopWarmup(); setWarmupHasAdvanced(false); }}
-          isFirstVisit={!warmupHasAdvanced}
+      {panel === null && contentMode === 'talk' && talk.entry && (
+        <TalkStage
+          words={talk.entry.words}
+          wordKey={talk.entry.key}
+          shape={talk.shape}
+          cue={talk.cue}
+          phase={talk.phase}
+          round={talk.round}
+          seconds={talk.seconds}
+          startedAt={talk.startedAt}
+          locked={talk.locked}
+          level={talk.level}
+          result={talk.result}
+          dailyCount={talk.dailyCount}
+          offerShape={talk.offerShape}
+          notice={talk.notice}
+          micReady={talk.micReady}
+          isPlaying={talk.result?.recordingId != null && rec.playingId === talk.result.recordingId}
+          onCycleShape={() => talk.cycleShape()}
+          onAcceptOffer={() => talk.offerShape && talk.cycleShape(talk.offerShape)}
+          onAgain={talk.again}
+          onTogglePlay={toggleTalkPlayback}
+          onDone={() => { void doStopRecording(); }}
+          hideFooter={!onboarded}
         />
       )}
 
-      <TranscriptOverlay text={voice.transcript} onDismiss={voice.clearTranscript} />
+      {contentMode !== 'talk' && <TranscriptOverlay text={voice.transcript} onDismiss={voice.clearTranscript} />}
 
-      {panel === null && contentMode !== 'warmup' && <RecordingArea
+      {panel === null && contentMode !== 'talk' && <RecordingArea
         recordings={rec.recordings}
         isRecording={isRecording}
         playingId={rec.playingId}
@@ -727,27 +796,13 @@ export default function App() {
 
       <TranscriptCard recording={rec.selectedRecording} onClose={rec.clearSelection} />
 
-      {panel === null && contentMode !== 'warmup' && <HintOverlay
+      {panel === null && contentMode !== 'talk' && <HintOverlay
         visible={(contentMode === 'words' && words.length === 0) || (contentMode === 'twisters' && twister === null)}
         fontSize={fontSize}
         isDark={isDark}
       />}
 
-      <CoachingTips
-        tips={activeTips}
-        onTipClick={setOpenTip}
-        visible={panel === null && words.length > 0 && contentMode === 'words' && !openTip}
-        wordX={centeredWord || !words.at(-1) ? window.innerWidth / 2 : words.at(-1)!.x}
-        wordY={centeredWord || !words.at(-1) ? window.innerHeight / 2 : words.at(-1)!.y}
-      />
-
-      <TipOverlay
-        tip={openTip}
-        onClose={() => setOpenTip(null)}
-        onTryNow={doStartRecording}
-      />
-
-      {panel === null && contentMode !== 'warmup' && <TimerBar
+      {panel === null && contentMode !== 'talk' && <TimerBar
         timerEnabled={timerEnabled}
         toggleTimerEnabled={toggleTimerEnabled}
         timerKey={timerKey}
@@ -770,8 +825,6 @@ export default function App() {
           onCenteredWordToggle={() => setCenteredWord(!centeredWord)}
           maxWords={maxWords}
           onMaxWordsChange={onMaxWordsChange}
-          tipCount={tipCount}
-          onTipCountChange={n => { setTipCount(n); track('setting_changed', { key: 'tipCount', value: n }); }}
           isAdmin={isAdmin}
           onOpenDashboard={() => { window.location.href = '/admin'; }}
           onOpenPaywall={() => openPaywall('settings')}
@@ -804,7 +857,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {!onboarded && panel === null && !openTip && (
+      {!onboarded && panel === null && (
         <Onboarding
           onEnterStep={onboardingEnterStep}
           onDone={finishOnboarding}

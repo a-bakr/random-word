@@ -13,7 +13,7 @@ Guidance for AI assistants working in this repository.
 
 "Faseeh" is a minimalist, mobile-first **speech & voice-coaching web app**. The
 core interaction is tap-anywhere: each tap generates new practice content. It has
-three content modes plus voice recording, coaching tips, multi-language support, and a
+three content modes plus voice recording, multi-language support, and a
 privacy-light analytics backend with an admin dashboard.
 
 The three content modes (`contentMode` in `src/App.tsx`):
@@ -21,11 +21,13 @@ The three content modes (`contentMode` in `src/App.tsx`):
 - **words** — random English/Arabic words to practice articulation on.
 - **twisters** — tongue twisters with pre-generated TTS audio, shuffled into a
   no-repeat-until-exhausted order.
-- **warmup** — a fixed sequence of 20 vocal warm-up exercises (breathing, pitch,
-  projection, etc.), each with audio.
+- **talk** — a random word becomes a short structured talk: hold to talk, guided by
+  sentence starters ("shapes"), then see time / pace / long pauses and do it **Again**
+  in less time. See *Talk mode* below.
 
-On top of any mode the user can hold-to-record their voice; recordings are kept in
-memory with a browser transcript (Web Speech API) and can be played back.
+In Words and Twisters the user can hold-to-record their voice; recordings are kept in
+memory with a browser transcript (Web Speech API) and can be played back. (Warm-up mode
+and the STAGE-based coaching tips were removed in favour of Talk mode.)
 
 ## Tech stack
 
@@ -35,7 +37,7 @@ memory with a browser transcript (Web Speech API) and can be played back.
 - **Turbopack** for dev/build (`next.config.ts` sets `turbopack.root`).
 - **motion** (Framer Motion successor) for animations.
 - **Supabase** — Postgres + Auth. `@supabase/ssr` / `@supabase/supabase-js` handle
-  auth/session (anonymous sign-in + optional account upgrade); the `postgres`
+  auth/session (Google sign-in, required before any content); the `postgres`
   (porsager) driver runs the raw-SQL analytics queries against Supabase Postgres.
 - **random-words** — English word generator.
 - **lucide-react** — icons.
@@ -49,12 +51,13 @@ pnpm install          # install deps
 pnpm dev              # next dev on 0.0.0.0:3000
 pnpm build            # next build (Turbopack)
 pnpm start            # serve production build
-pnpm lint             # next lint
+pnpm lint             # next lint — BROKEN: Next 16 removed `next lint`
 pnpm clean            # rm -rf .next
 ```
 
-There is **no test suite** and no standalone ESLint config file (linting goes through
-`next lint`). When you change code, run `pnpm build` to typecheck/catch errors.
+There is **no test suite** and no working linter (`next lint` no longer exists in Next 16).
+When you change code, run `pnpm build` to typecheck/catch errors. The build needs
+`SUPABASE_DB_URL` set (any placeholder works locally) because `src/lib/db.ts` throws at import.
 
 ## Architecture
 
@@ -67,24 +70,25 @@ Server code lives only in the API route handlers under `src/app/api/`.
 
 ### Key files
 
-- `src/App.tsx` — the entire UI orchestrator (~650 lines). Holds all top-level state,
+- `src/App.tsx` — the entire UI orchestrator (~870 lines). Holds all top-level state,
   the tap/swipe/hold/pull gesture handling, mode switching, word history, and renders
   every screen and overlay. Most feature work touches this file.
 - `src/app/layout.tsx` — root layout + metadata. `src/app/page.tsx` — entry wrapper.
 - `src/app/api/` — server route handlers (see Backend below).
 - `src/components/` — presentational components (TopBar, WordItem, TwisterItem,
-  WarmupItem, RecordingArea, overlays, settings/about/admin screens, etc.).
+  TalkStage, RecordingArea, overlays, settings/about/admin screens, etc.).
 - `src/hooks/` — `useLocalStorage` (+ Bool/Str variants), `useVoiceRecognition`,
-  `useRecordings`, `useWarmup`, `useTips`, `useLongPress`.
+  `useRecordings`, `useTalk`, `useTalkProgress`, `useLongPress`.
 - `src/lib/` — non-React logic: content data, audio players, analytics client, utils.
 - `src/contexts/LanguageContext.tsx` — language provider + `useLanguage()` hook.
 - `src/types/` — shared types (`WordEntry`, etc.) and `speech.d.ts` (Web Speech API
   typings).
 - `src/proxy.ts` — **Next.js middleware** (this Next version names the middleware file
   `proxy.ts` / exports `proxy`). Refreshes the Supabase session on navigations and gates
-  `/admin` and `/api/admin/*`: access requires being signed in as the admin email
+  `/api/admin/*`: access requires being signed in as the admin email
   (`isAdminEmail` in `src/lib/admin.ts`, default `abab231196@gmail.com`, override with
-  `NEXT_PUBLIC_ADMIN_EMAIL`). Non-admins get 403 (API) or a redirect to `/` (page).
+  `NEXT_PUBLIC_ADMIN_EMAIL`). Non-admins get 403 from the API. The `/admin` page always
+  renders and gates itself client-side (shows the Google sign-in to non-admins).
 
 Path alias: `@/*` → `src/*` (see `tsconfig.json`). Within `src/App.tsx` and siblings,
 relative imports (`./lib/...`, `./components/...`) are also used.
@@ -95,14 +99,14 @@ Languages self-register via **side-effect imports**. To add a language:
 
 1. Create `src/lib/languages/xx.ts` and call `registerLanguage({...})` at module load
    (see `src/lib/languages/registry.ts` for the `LanguageConfig` shape: code, name,
-   direction, `speechRecognitionCode`, `labels`, `generateWord()`, and optional
-   `twisters` / `warmupExercises` / `tips`).
+   direction, `speechRecognitionCode`, `labels`, `generateWord()`, `generateTalkWord()`,
+   `syllablesPerWord`, and optional `twisters`).
 2. Add the side-effect `import '../lib/languages/xx';` in
    `src/contexts/LanguageContext.tsx`.
 3. Add the code to the `LanguageCode` union in `registry.ts`.
 
 Currently registered: `en` (`en.ts`) and `ar` (`ar.ts`). When a language omits
-`twisters`/`warmupExercises`/`tips`, the app falls back to the English content. The
+`twisters`, the app falls back to the English twisters. The
 active language persists in `localStorage` under `language`. Document direction
 (`dir`/`lang`) is set from the active config in `App.tsx`.
 
@@ -110,41 +114,61 @@ active language persists in `localStorage` under `language`. Document direction
 
 - Tongue twisters: `src/lib/twisters.ts` (English data) — `{ id, text, sound,
   difficulty }`. Arabic equivalents live in the language config.
-- Warm-ups: `src/lib/warmup.ts` — `WARMUP_EXERCISES` (`w001`–`w020`).
-- Coaching tips: `src/lib/tips.ts`, surfaced via `useTips`. Conceptual source material
-  is `docs/stage-academy.md` (Vinh Giang's STAGE Academy).
 - Audio playback uses a small factory `createAudioPlayer(basePath)` in
-  `src/lib/audio.ts`, wrapped by `src/lib/twisterAudio.ts` and
-  `src/lib/warmupAudio.ts` (each exposes `play`/`stop`/`subscribe`). UI sound effects
-  (pop) are in `src/lib/sounds.ts`.
-- Audio assets are **pre-generated WAVs** committed under `public/twisters/NNN.wav` and
-  `public/warmup/wNNN.wav`, keyed by the content `id`.
+  `src/lib/audio.ts`, wrapped by `src/lib/twisterAudio.ts` (`play`/`stop`/`subscribe`).
+  UI sound effects (pop) and the shared `getAudioContext()` are in `src/lib/sounds.ts`.
+- Audio assets are **pre-generated WAVs** committed under `public/twisters/NNN.wav`,
+  keyed by the content `id`.
+
+### Talk mode
+
+- `src/lib/talk.ts` — the five **shapes** (`line`, `three`, `point`, `story`, `bridge`):
+  target seconds, beat weights, word difficulty, 1 or 2 words. Shape order is a ladder;
+  the next shape is offered after `OFFER_AFTER` (5) rounds. Again rounds shrink the time
+  100% → 75% → 50% (`roundSeconds`). Cues fade with rounds done (`cueLevel`).
+- Shape copy (name + sentence starters with `{word}` / `{a}` / `{b}`) lives in each
+  language's `labels.talk.shapes`; talkable words come from `generateTalkWord(difficulty)`
+  (English: curated `TALK_WORDS` in `en.ts`; Arabic: the tiered word list).
+- `src/lib/speechMeter.ts` — measures a round from the raw mic signal (ScriptProcessor,
+  20ms frames): long pauses (2s+ silences), speech span, and syllable peaks.
+  `wordsPerMinute` uses the transcript when there is one, else estimates from syllables
+  ÷ `syllablesPerWord` (shown with ≈). Mobile browsers usually have no transcript.
+- `src/hooks/useTalk.ts` — the round loop (idle → talking → result → Again), word history,
+  per-language word cache. App calls `talk.begin(stream)` when recording starts and
+  `talk.finish(transcript)` when it stops; holds under 1.2s are discarded.
+- `src/hooks/useTalkProgress.ts` — per-device shape, rounds per shape and "daily three",
+  in `localStorage` (`talkProgress`).
+- `src/components/TalkStage.tsx` — the whole Talk screen (word, starters, shape pill,
+  beat bar, result card, bottom row).
+- Gestures (in `App.tsx`): tap = new word; hold = talk; slide up while holding = lock
+  (Done ends it); holding again from a result = Again round.
 
 ### State & persistence
 
 User preferences and last-shown content persist to `localStorage` through the typed
 hooks in `src/hooks/useLocalStorage.ts` (keys like `maxWords`, `fontSize`,
-`timerDuration`, `timerEnabled`, `twisterMode`, `warmupMode`, `centeredWord`,
-`language`, `lastTwisterId`, `lastWordText`, `twisterOrder_<lang>`, `isAdmin`). Word
+`timerDuration`, `timerEnabled`, `twisterMode`, `talkMode`, `centeredWord`,
+`language`, `lastTwisterId`, `lastWordText`, `twisterOrder_<lang>`, `isAdmin`,
+`talkProgress`, `lastTalkWords`, `talkMicReady`, `freeUsage`). Word
 history (for back navigation) is kept in refs in `App.tsx`, capped at 20 entries.
 
 ## Backend & analytics
 
 A first-party analytics pipeline (no third-party tracker), built on Supabase:
 
-0. **Identity** — `src/hooks/useSupabaseUser.ts` establishes a Supabase auth session for
-   every visitor: it **signs in anonymously** on first load (zero-friction, no UI), so the
-   analytics `user_id` is a real `auth.users` uuid. Visitors can later **upgrade in place**
-   to a permanent account (email confirmation or Google) via the Account section in
-   Settings (`SettingsScreen` → `AccountSection`); the `auth.uid()` is preserved so history
-   carries over. `src/proxy.ts` refreshes the session cookie on navigations.
+0. **Identity** — login is mandatory: `App.tsx` shows `LoginScreen` (Google sign-in)
+   until `src/hooks/useSupabaseUser.ts` has a non-anonymous session. The signed-in
+   `auth.users` uuid is the analytics `user_id`. `src/proxy.ts` refreshes the session
+   cookie on navigations.
 1. **Client** — `src/lib/track.ts` exposes `track(name, props)` and `setTrackContext({
    userId, language })`. The auth hook feeds it the current `user_id`; `App.tsx` feeds the
    active `language`. It keeps a per-tab `session_id` (sessionStorage), attaches UTM +
    referrer, and `POST`s to `/api/track` with `keepalive`. Existing event names:
    `pageview`, `session_start`, `session_end`, `word_generated`, `twister_generated`,
-   `mode_changed`, `recording_started`, `recording_stopped`, `setting_changed`, etc.
-   `word_generated`/`twister_generated` carry `{ mode, language }` props.
+   `mode_changed`, `recording_started`, `recording_stopped`, `setting_changed`,
+   `talk_started`, `talk_finished` (`{ shape, round, duration_ms, wpm, long_pauses, … }`),
+   `talk_again`, `talk_shape_changed`, etc. `word_generated`/`twister_generated` carry
+   `{ mode, language }` props (Talk words use `mode: 'talk'`).
 2. **Ingest** — `src/app/api/track/route.ts` (`runtime = 'nodejs'`) parses the
    user-agent and Vercel geo headers, then writes to the `events` table (incl. `language`,
    `user_id::uuid`) and upserts the `sessions` rollup.
@@ -160,7 +184,8 @@ A first-party analytics pipeline (no third-party tracker), built on Supabase:
 ### Manual subscriptions (billing)
 
 `BILLING_ENABLED` in `src/lib/billing.ts` gates the whole freemium layer (trial /
-free-tier daily quotas / paywall). Payments are collected **manually**: the paywall
+free-tier daily quotas / paywall). Free daily quotas (`FREE_LIMITS`): 5 words, 1 twister,
+3 new Talk words (Again on the same word is free). Quotas are enforced client-side only. Payments are collected **manually**: the paywall
 (`PaywallScreen.tsx`) shows the owner's wallet number (`NEXT_PUBLIC_PAYMENT_WALLET_NUMBER`),
 the user transfers via InstaPay / Vodafone Cash and uploads a screenshot, which
 `POST /api/subscription-request` stores in the private `payment-proofs` Storage bucket
@@ -184,9 +209,8 @@ Supabase Postgres. Raw-SQL analytics queries use the `postgres` (porsager) drive
 RLS is enabled on all (analytics tables have no client-facing policies). Payment
 screenshots live in the private `payment-proofs` Storage bucket (service-key only). Schema lives in **Supabase CLI migrations** under `supabase/migrations/` — apply
 with `supabase db push` (or paste into the dashboard SQL editor). Add a new migration with
-`supabase migration new <name>` rather than editing existing files. **Anonymous sign-ins
-must be enabled** in the Supabase dashboard (Authentication → Providers), and Google OAuth
-configured if used.
+`supabase migration new <name>` rather than editing existing files. **Google OAuth must be
+configured** in the Supabase dashboard (Authentication → Providers).
 
 ## Environment variables
 
@@ -212,13 +236,12 @@ Secrets are gitignored (`.env*` except `.env.example`).
 Flash TTS (run manually, not part of build):
 
 - `generate-audio.mjs` — English twisters → `public/twisters/`.
-- `generate-warmup-audio.mjs` — warm-ups → `public/warmup/`.
-- `generate-arabic-twisters-audio.mjs`, `generate-arabic-warmup-audio.mjs` — Arabic.
+- `generate-arabic-twisters-audio.mjs` — Arabic twisters.
 - `test-tts.js` — single-file smoke test.
 
 Typical use: `GEMINI_API_KEY=... node scripts/generate-audio.mjs [--only NNN] [--force]`.
 They parse content directly out of the `.ts` data files and handle key rotation /
-429 backoff. **If you add or change twister/warm-up text, regenerate the matching audio**
+429 backoff. **If you add or change twister text, regenerate the matching audio**
 (or note that audio is stale).
 
 ## Deployment

@@ -1,6 +1,6 @@
 let audioCtx: AudioContext | null = null;
 
-function getCtx() {
+export function getAudioContext() {
   if (!audioCtx) {
     audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
   }
@@ -9,7 +9,7 @@ function getCtx() {
 }
 
 export const playPopSound = () => {
-  const ctx = getCtx();
+  const ctx = getAudioContext();
   const osc = ctx.createOscillator();
   const gainNode = ctx.createGain();
   const frequencies = [523.25, 587.33, 659.25, 783.99, 880.0];
@@ -27,7 +27,7 @@ export const playPopSound = () => {
 };
 
 export const playBeepSound = () => {
-  const ctx = getCtx();
+  const ctx = getAudioContext();
   [440, 554].forEach((freq, i) => {
     const osc = ctx.createOscillator();
     const gainNode = ctx.createGain();

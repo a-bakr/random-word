@@ -13,18 +13,21 @@ import {
 
 const STORAGE_KEY = 'freeUsage';
 
-type UsageState = { date: string; words: number; twisters: number; warmups: number };
+type UsageState = { date: string; words: number; twisters: number; talks: number };
 
 function loadUsage(): UsageState {
   const today = todayKey();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as UsageState;
-      if (parsed && parsed.date === today) return parsed;
+      const parsed = JSON.parse(raw) as Partial<UsageState>;
+      // Older saves may lack newer counters; missing ones start at 0.
+      if (parsed && parsed.date === today) {
+        return { date: today, words: parsed.words ?? 0, twisters: parsed.twisters ?? 0, talks: parsed.talks ?? 0 };
+      }
     }
   } catch {}
-  return { date: today, words: 0, twisters: 0, warmups: 0 };
+  return { date: today, words: 0, twisters: 0, talks: 0 };
 }
 
 function saveUsage(u: UsageState) {
@@ -43,7 +46,7 @@ function saveUsage(u: UsageState) {
 export function useEntitlement(createdAt: string | undefined, isPremium = false) {
   const [usage, setUsage] = useState<UsageState>(() =>
     typeof window === 'undefined'
-      ? { date: '', words: 0, twisters: 0, warmups: 0 }
+      ? { date: '', words: 0, twisters: 0, talks: 0 }
       : loadUsage(),
   );
   const usageRef = useRef(usage);
@@ -64,7 +67,7 @@ export function useEntitlement(createdAt: string | undefined, isPremium = false)
 
       const today = todayKey();
       let current = usageRef.current;
-      if (current.date !== today) current = { date: today, words: 0, twisters: 0, warmups: 0 };
+      if (current.date !== today) current = { date: today, words: 0, twisters: 0, talks: 0 };
 
       if (current[quota] >= FREE_LIMITS[quota]) {
         if (current !== usageRef.current) {
@@ -85,11 +88,11 @@ export function useEntitlement(createdAt: string | undefined, isPremium = false)
   );
 
   const remaining = useMemo(() => {
-    const fresh = usage.date === todayKey() ? usage : { words: 0, twisters: 0, warmups: 0 };
+    const fresh = usage.date === todayKey() ? usage : { words: 0, twisters: 0, talks: 0 };
     return {
       words: Math.max(0, FREE_LIMITS.words - fresh.words),
       twisters: Math.max(0, FREE_LIMITS.twisters - fresh.twisters),
-      warmups: Math.max(0, FREE_LIMITS.warmups - fresh.warmups),
+      talks: Math.max(0, FREE_LIMITS.talks - fresh.talks),
     };
   }, [usage]);
 

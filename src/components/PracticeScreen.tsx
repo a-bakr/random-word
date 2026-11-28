@@ -12,6 +12,7 @@ type Stats = {
   streak: number;
   bestStreak: number;
   words: number;
+  talks?: number;
   minutes: number;
   clips: number;
   activeDays: string[];
@@ -57,11 +58,10 @@ export function PracticeScreen({ recordings }: { recordings: Recording[] }) {
 
   const streak = stats?.streak ?? 0;
   const best = stats?.bestStreak ?? 0;
-  const clips = stats?.clips ?? recordings.length;
   const cards = [
     { value: String(stats?.words ?? 0), label: p.words },
+    { value: String(stats?.talks ?? 0), label: p.talks },
     { value: `${stats?.minutes ?? 0}m`, label: p.practiced },
-    { value: String(clips), label: p.clips },
   ];
   const recent = [...recordings].reverse();
 

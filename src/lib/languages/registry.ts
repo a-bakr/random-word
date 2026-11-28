@@ -1,6 +1,5 @@
-import type { Tip } from '../tips';
 import type { Twister } from '../twisters';
-import type { WarmupExercise } from '../warmup';
+import type { ShapeId } from '../talk';
 
 export type LanguageDirection = 'ltr' | 'rtl';
 export type WordDifficulty = 'easy' | 'medium' | 'hard';
@@ -10,7 +9,7 @@ export interface LanguageLabels {
   nav: {
     words: string;
     twisters: string;
-    warmup: string;
+    talk: string;
     tapMe: string;
   };
   settings: {
@@ -31,7 +30,6 @@ export interface LanguageLabels {
     wordCentered: string;
     wordRandom: string;
     timer: string;
-    coachingTips: string;
     tutorial: string;
     replay: string;
     on: string;
@@ -89,8 +87,8 @@ export interface LanguageLabels {
       title: string;
       body: string;
       how?: string;
-      mode?: 'words' | 'twisters' | 'warmup';
-      icon?: 'spark' | 'words' | 'twisters' | 'warmup' | 'tips' | 'mic' | 'controls' | 'text' | 'timer';
+      mode?: 'words' | 'twisters' | 'talk';
+      icon?: 'spark' | 'words' | 'twisters' | 'talk' | 'mic' | 'controls' | 'text' | 'timer';
       accent?: 'zinc' | 'sky' | 'emerald' | 'violet' | 'amber' | 'rose';
       /** When set, the step highlights the real on-screen control carrying this `data-onb` value. */
       spotlight?: 'modes' | 'record' | 'timer' | 'pace';
@@ -118,28 +116,33 @@ export interface LanguageLabels {
     guest: string;
     signOut: string;
   };
-  warmup: {
-    tapToContinue: string;
-    resetExercise: string;
-    of: string;
-    halfway: string;
-    finalStretch: string;
-    goingAgain: string;
-    stop: string;
+  talk: {
+    /** Idle hint under the word. */
+    hold: string;
+    /** Shown before the first talk: the browser asks for the mic on the first hold. */
+    micFirst: string;
+    micBlocked: string;
+    /** Shown when a hold was too short to count. */
+    holdLonger: string;
+    slideToLock: string;
+    done: string;
+    again: string;
     play: string;
-    catBreathing: string;
-    catPhysical: string;
-    catResonance: string;
-    catArticulation: string;
-    catPitch: string;
-    catProjection: string;
-  };
-  tips: {
-    vocal: string;
-    framework: string;
-    archetype: string;
-    tapToDismiss: string;
-    tryNow: string;
+    stop: string;
+    newWord: string;
+    round: string;
+    /** Seconds suffix, e.g. "45s". */
+    seconds: string;
+    time: string;
+    pace: string;
+    pause: string;
+    pauses: string;
+    faster: string;
+    smoother: string;
+    keepGoing: string;
+    /** "Ready for {shape}?" */
+    readyFor: string;
+    shapes: Record<ShapeId, { name: string; starters: string[] }>;
   };
   practice: {
     title: string;
@@ -147,6 +150,7 @@ export interface LanguageLabels {
     bestStreak: string;
     weekdayLetters: string[];
     words: string;
+    talks: string;
     practiced: string;
     clips: string;
     recent: string;
@@ -165,14 +169,12 @@ export interface LanguageConfig {
   speechRecognitionCode: string;
   labels: LanguageLabels;
   generateWord: (opts?: { difficulty?: WordDifficulty }) => string;
-  // Phase 2 content — undefined means fall back to English content
+  /** Words that are easy to talk about (mostly nouns), by difficulty. Used by Talk mode. */
+  generateTalkWord: (difficulty: WordDifficulty) => string;
+  /** Average syllables per word, to estimate pace from audio when there is no transcript. */
+  syllablesPerWord: number;
+  // Undefined means fall back to English content
   twisters?: Twister[];
-  warmupExercises?: WarmupExercise[];
-  tips?: {
-    vocal: Tip[];
-    framework: Tip[];
-    archetype: Tip[];
-  };
 }
 
 const LANGUAGES: Record<string, LanguageConfig> = {};

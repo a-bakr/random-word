@@ -17,7 +17,7 @@ export async function GET() {
   if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
   try {
-    // Single round-trip: word/clip counts + distinct active days from `events`,
+    // Single round-trip: word/talk/clip counts + distinct active days from `events`,
     // practice minutes from the `sessions` rollup. Collapsing the three queries
     // into one CTE cuts pooler latency to a single hop.
     const [row] = await sql`
@@ -29,6 +29,7 @@ export async function GET() {
       SELECT
         (SELECT count(*) FILTER (WHERE name IN ('word_generated', 'twister_generated')) FROM ev) AS words,
         (SELECT count(*) FILTER (WHERE name = 'recording_stopped') FROM ev)                      AS clips,
+        (SELECT count(*) FILTER (WHERE name = 'talk_finished') FROM ev)                          AS talks,
         (SELECT array_agg(DISTINCT d ORDER BY d) FROM ev)                                        AS days,
         (
           SELECT COALESCE(round(sum(extract(epoch FROM (last_seen_at - started_at))) / 60), 0)
@@ -45,6 +46,7 @@ export async function GET() {
         streak,
         bestStreak,
         words: Number(row?.words ?? 0),
+        talks: Number(row?.talks ?? 0),
         minutes: Number(row?.minutes ?? 0),
         clips: Number(row?.clips ?? 0),
         activeDays,
