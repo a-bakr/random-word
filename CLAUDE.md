@@ -2,6 +2,13 @@
 
 Guidance for AI assistants working in this repository.
 
+## How to respond (owner preference)
+
+- Keep replies **very short**, in plain, clean English.
+- Use a clear hierarchy: a few headings or bullets, no long paragraphs.
+- Cover only the important points. Skip process narration and minor details.
+- If the topic is big, give **one piece at a time** and offer the next.
+
 ## What this is
 
 "Faseeh" is a minimalist, mobile-first **speech & voice-coaching web app**. The
