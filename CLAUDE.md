@@ -186,7 +186,9 @@ Talk results show time, words/min, pauses/min and melody.
   (scene reply → checks, tone, hint, model reply), `POST /api/ai/speak` (text → WAV).
 - `src/lib/aiAccess.ts` gates every call: signed in, on trial or premium, and under the
   per-user daily cap in `AI_DAILY_LIMITS` (`billing.ts`: coach 3, scene 5, speak 1),
-  claimed atomically in the `ai_usage` table and released if Gemini fails.
+  claimed atomically in the `ai_usage` table and released if Gemini fails. If the
+  table is missing it is created inline (same self-heal pattern as `billingSchema.ts`);
+  if the database is unreachable the routes answer `ai_off` (503).
   `AI_DEV_BYPASS_AUTH=1` skips this in non-production builds only (local testing).
 - Client: `src/lib/ai.ts` (base64 upload, `playModelAnswer` with browser-voice
   fallback), `src/hooks/useCoach.ts`, shared types in `src/lib/aiTypes.ts`.
