@@ -244,6 +244,27 @@ export interface LanguageLabels {
   ui: {
     noTranscript: string;
   };
+  /** The one-screen practice studio and the framework lessons. */
+  studio: {
+    /** Context chip for random words. */
+    words: string;
+    how: string;
+    useFor: string;
+    example: string;
+    hear: string;
+    stopHear: string;
+    tryIt: string;
+    pick: string;
+    /** Marks the framework that fits this prompt best. */
+    best: string;
+    next: string;
+    /** Bottom hint after a result: tap for the next prompt. */
+    tapNext: string;
+    pathDone: string;
+    close: string;
+    /** Per framework: what it is, when to use it, short beat names, one tip per beat, an example. */
+    learn: Record<ShapeId, { what: string; when: string; beats: string[]; steps: string[]; example: { topic: string; lines: string[] } }>;
+  };
 }
 
 export interface LanguageConfig {

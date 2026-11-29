@@ -18,7 +18,7 @@ tap-anywhere: each tap generates new practice content. It has three content mode
 intro), an AI coach on **Gemini**, multi-language support (EN/AR), and a privacy-light
 analytics backend with an admin dashboard.
 
-The three content modes (`contentMode` in `src/App.tsx`):
+The content modes (`contentMode` in `src/App.tsx`):
 
 - **words** — random English/Arabic words to practice articulation on.
 - **twisters** — tongue twisters with pre-generated TTS audio, shuffled into a
@@ -26,6 +26,9 @@ The three content modes (`contentMode` in `src/App.tsx`):
 - **talk** — a random word becomes a short structured talk: hold to talk, guided by
   sentence starters ("shapes"), then see time / pace / long pauses and do it **Again**
   in less time. See *Talk mode* below.
+- **studio** — the one-screen practice page (top-bar AudioLines icon): context chips,
+  framework steps, lessons, talk, coach and Next on one screen. Shares the Talk engine.
+  See *Studio* below. Built for review; Talk/Today may be removed after.
 
 In Words and Twisters the user can hold-to-record their voice; recordings are kept in
 memory with a browser transcript (Web Speech API) and can be played back. (Warm-up mode
@@ -125,9 +128,10 @@ active language persists in `localStorage` under `language`. Document direction
 
 ### Talk mode
 
-- `src/lib/talk.ts` — the five **shapes** (`line`, `three`, `point`, `story`, `bridge`):
-  target seconds, beat weights, word difficulty, 1 or 2 words. Shape order is a ladder;
-  the next shape is offered after `OFFER_AFTER` (5) rounds. Again rounds shrink the time
+- `src/lib/talk.ts` — the **shapes**: the ladder `line`, `three`, `point`, `story`,
+  `bridge` (`SHAPE_ORDER`) plus `star` and `update` for real-life prompts
+  (`PROMPT_SHAPES` = all but bridge). Target seconds, beat weights, word difficulty,
+  1 or 2 words. The next ladder shape is offered after `OFFER_AFTER` (3) good rounds. Again rounds shrink the time
   100% → 75% → 50% (`roundSeconds`). Cues fade with rounds done (`cueLevel`).
 - Shape copy (name + sentence starters with `{word}` / `{a}` / `{b}`) lives in each
   language's `labels.talk.shapes`; talkable words come from `generateTalkWord(difficulty)`
@@ -136,8 +140,13 @@ active language persists in `localStorage` under `language`. Document direction
   20ms frames): long pauses (2s+ silences), speech span, and syllable peaks.
   `wordsPerMinute` uses the transcript when there is one, else estimates from syllables
   ÷ `syllablesPerWord` (shown with ≈). Mobile browsers usually have no transcript.
-- `src/hooks/useTalk.ts` — the round loop (idle → talking → result → Again), word history,
-  per-language word cache. App calls `talk.begin(stream)` when recording starts and
+- `src/hooks/useTalk.ts` — the round loop (idle → talking → result → Again) and the
+  **context**: `words` (random words) or a path id (that context's prompt bank).
+  History is per context; **Next stays in the context** (`newWord` → next prompt, no
+  repeats until the bank runs out). Prompt items store `{path, i}` and resolve per
+  language at render. Framework choice per context is pinned in `talkPins`; picking the
+  prompt's recommended framework unpins so each prompt suggests its own.
+  `setContext(ctx, day?, pin?)` switches context (free of quota). App calls `talk.begin(stream)` when recording starts and
   `talk.finish(transcript)` when it stops; holds under 1.2s are discarded.
 - `src/hooks/useTalkProgress.ts` — per-device shape, rounds per shape and "daily three",
   in `localStorage` (`talkProgress`).
@@ -167,16 +176,35 @@ day asks "did you do it?"), the **skill map** and **Then and now** (`IntroPanel.
   `public/scenes/<id>-<lang>.wav` (`scripts/generate-scene-audio.mjs`). If the AI judge
   is unavailable (free plan, cap, outage) the user checks themselves.
 - Intro audio is kept only on the device (IndexedDB, `src/lib/introStore.ts`).
-- **Paths** (`src/lib/paths.ts`): Meetings (Update: What · So what · Now what),
-  Interviews (STAR), Small talk (Story), Presenting (Three) — 7 real-life prompts per
-  path in EN + AR, day 7 is a harder "boss" prompt. On a path, Today's Talk move opens
-  the day's prompt (`talk.showPrompt`) and the Scene move follows the path's skill; a
-  finished round advances the path once per date (`useGym.completePathDay`). `star` and
-  `update` are extra shapes used only by paths (not in the ladder).
+- **Paths** (`src/lib/paths.ts`): Small talk (Story), Meetings (Update: What · So what ·
+  Now what), Interviews (STAR), Presenting (Three) — 20 prompts each in EN + AR. The
+  first 7 are the 7-day program (day 7 is the "boss"); the whole bank feeds practice. A
+  prompt may suggest a better framework (`shape`). Opening a path opens its day prompt
+  while that is still to do (`entry.pathDay`); finishing round 1 of it advances that
+  path once per date (`useGym.completePathDay(id)`). Progress is kept per path
+  (`gym.paths`), so switching paths loses nothing; `pathStatus(id)` reads it.
 - **Word of the day**: the same Talk word for everyone each day (`dailyNumber` /
   `dailySeed` in `gym.ts`, each language's `dailyWord(seed)`), free of quota, opened
   from Today; its result has **Share** (text only: number, word, round times,
   pauses/min, melody — via the share sheet or clipboard; never audio).
+
+### Studio (one screen)
+
+`src/components/StudioStage.tsx`, rendered by `App.tsx` when `contentMode === 'studio'`
+(`studioMode` / `studioContext` in localStorage). Top to bottom: context chips (Words ·
+Small talk · Meetings · Interviews · Presenting), the path's 7-day bar, the prompt or
+word, and the **framework card** — numbered sentence starters with beat names, a
+framework picker (green dot = best for this prompt) and **How it works**. While talking
+the card becomes the live guide (beat bar, active step; starters fade to beat names with
+practice). Result: stats, Again, coach (with a ✓ per framework step), and **Next**
+(button or tap anywhere), which stays in the context. Words opens on the word of the
+day once a day (`dailyShown`).
+
+- `src/components/LessonSheet.tsx` — a framework's lesson in a bottom sheet: what, when,
+  beats sized by time, a tip per beat and a worked example; tap a line (or Hear it) to
+  hear it with the browser voice (`src/lib/speak.ts`, no AI cost). It opens by itself
+  the first time a framework appears in Studio (`learnSeen`), and from the old Talk
+  screen's "How it works" link. Copy lives in `labels.studio.learn` per language.
 
 ### Speech meter (on the phone)
 
@@ -204,6 +232,8 @@ Talk results show time, words/min, pauses/min and melody.
   fallback), `src/hooks/useCoach.ts`, shared types in `src/lib/aiTypes.ts`.
 - Talk flow: result → **Coach this talk** → hint → Show fix → **Again · fix it** (same
   length, fix shown) or faster Again; **Hear it better** plays the cleaner version.
+  The coach gets the prompt (when there is one) and the framework's steps, and returns
+  `beats` (did each step happen) shown as ✓ per step, plus a structure note.
 - Claude is not used here; the owner chose Gemini.
 
 ### State & persistence
@@ -212,7 +242,8 @@ User preferences and last-shown content persist to `localStorage` through the ty
 hooks in `src/hooks/useLocalStorage.ts` (keys like `maxWords`, `fontSize`,
 `timerDuration`, `timerEnabled`, `twisterMode`, `talkMode`, `centeredWord`,
 `language`, `lastTwisterId`, `lastWordText`, `twisterOrder_<lang>`, `isAdmin`,
-`talkProgress`, `lastTalkWords`, `talkMicReady`, `freeUsage`, `gym`). The Day-1 intro
+`talkProgress`, `lastTalkWords`, `talkMicReady`, `freeUsage`, `gym`, `studioMode`,
+`studioContext`, `talkPins`, `learnSeen`, `dailyShown`). The Day-1 intro
 audio lives in IndexedDB (`faseeh` / `intro`). Word
 history (for back navigation) is kept in refs in `App.tsx`, capped at 20 entries.
 
@@ -234,7 +265,8 @@ A first-party analytics pipeline (no third-party tracker), built on Supabase:
    `talk_again`, `talk_shape_changed`, `coach_requested` / `coach_shown` /
    `coach_failed` / `coach_flagged` / `coach_hear_better`, `voice_drill`,
    `scene_judged` / `scene_failed`, `intro_recorded`, `move_started`,
-   `skill_opened`, `mission_answered`, etc. `word_generated`/`twister_generated` carry
+   `skill_opened`, `mission_answered`, `studio_context`, `lesson_opened` (`{ shape, auto }`),
+   `lesson_heard`, `lesson_try`, `path_prompt_opened`, etc. `word_generated`/`twister_generated` carry
    `{ mode, language }` props (Talk words use `mode: 'talk'`).
 2. **Ingest** — `src/app/api/track/route.ts` (`runtime = 'nodejs'`) parses the
    user-agent and Vercel geo headers, then writes to the `events` table (incl. `language`,

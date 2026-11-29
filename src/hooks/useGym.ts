@@ -41,8 +41,14 @@ interface GymState {
   intro: { first?: IntroStats; latest?: IntroStats };
   /** Active path: `day` is the next day to do; `lastDone` stops two path days in one date. */
   path: { id: PathId; day: number; lastDone: string | null } | null;
+  /** Progress on every started path, so switching paths never loses a day. */
+  paths?: Partial<Record<PathId, PathProgress>>;
   pathsDone: PathId[];
+  /** The path finished most recently, so its last day still reads as done today. */
+  lastFinished?: { id: PathId; date: string };
 }
+
+type PathProgress = { day: number; lastDone: string | null };
 
 function fresh(): GymState {
   return {
@@ -68,6 +74,17 @@ function load(): GymState {
   } catch {
     return fresh();
   }
+}
+
+/** A path's saved progress (the active path is the source of truth for itself). */
+function progressOf(s: GymState, id: PathId): PathProgress | null {
+  if (s.path?.id === id) return { day: s.path.day, lastDone: s.path.lastDone };
+  return s.paths?.[id] ?? null;
+}
+
+/** Copy the active path's progress into `paths` before it stops being active. */
+function withSaved(s: GymState): GymState {
+  return s.path ? { ...s, paths: { ...s.paths, [s.path.id]: { day: s.path.day, lastDone: s.path.lastDone } } } : s;
 }
 
 function save(g: GymState) {
@@ -156,22 +173,53 @@ export function useGym(talkGood: Partial<Record<ShapeId, number>>, talkedToday: 
     update(s => ({ ...s, missions: s.missions.map(m => (m.date === date ? { ...m, done } : m)) }));
   }, [update]);
 
-  const startPath = useCallback((id: PathId) => {
-    track('path_started', { path: id });
-    update(s => ({ ...s, path: { id, day: 1, lastDone: null } }));
-  }, [update]);
-
-  const leavePath = useCallback(() => update(s => ({ ...s, path: null })), [update]);
-
-  /** A Talk round on today's path prompt finished: advance the path (once per day). */
-  const completePathDay = useCallback(() => update(s => {
-    if (!s.path || s.path.lastDone === dayKey()) return s;
-    if (s.path.day >= PATH_DAYS) {
-      track('path_completed', { path: s.path.id });
-      return { ...s, path: null, pathsDone: [...new Set([...(s.pathsDone ?? []), s.path.id])] };
-    }
-    return { ...s, path: { ...s.path, day: s.path.day + 1, lastDone: dayKey() } };
+  /** Make `id` the active path, picking up where it was left (day 1 when new). */
+  const startPath = useCallback((id: PathId) => update(s => {
+    if (s.path?.id === id) return s;
+    const saved = progressOf(s, id);
+    if (!saved) track('path_started', { path: id });
+    const prog = saved ?? { day: 1, lastDone: null };
+    return { ...withSaved(s), path: { id, ...prog }, paths: { ...s.paths, [id]: prog } };
   }), [update]);
+
+  const leavePath = useCallback(() => update(s => ({ ...withSaved(s), path: null })), [update]);
+
+  /** A Talk round on a path's day prompt finished: advance that path (once per day). */
+  const completePathDay = useCallback((id?: PathId) => update(s => {
+    const target = id ?? s.path?.id;
+    if (!target) return s;
+    const prog = progressOf(s, target) ?? { day: 1, lastDone: null };
+    if (prog.lastDone === dayKey()) return s;
+    if (prog.day >= PATH_DAYS) {
+      track('path_completed', { path: target });
+      const paths = { ...s.paths };
+      delete paths[target];
+      return {
+        ...s,
+        path: s.path?.id === target ? null : s.path,
+        paths,
+        pathsDone: [...new Set([...(s.pathsDone ?? []), target])],
+        lastFinished: { id: target, date: dayKey() },
+      };
+    }
+    const next = { day: prog.day + 1, lastDone: dayKey() };
+    return {
+      ...s,
+      path: s.path?.id === target ? { id: target, ...next } : s.path,
+      paths: { ...s.paths, [target]: next },
+    };
+  }), [update]);
+
+  /** One path's state for display: today's day number, and whether today's talk is done. */
+  const pathStatus = useCallback((id: PathId) => {
+    const prog = progressOf(g, id);
+    const finishedToday = g.lastFinished?.id === id && g.lastFinished.date === today;
+    if (!prog) {
+      return { started: false, completed: (g.pathsDone ?? []).includes(id), day: finishedToday ? PATH_DAYS : 1, doneToday: finishedToday };
+    }
+    const doneToday = prog.lastDone === today;
+    return { started: true, completed: false, day: doneToday ? prog.day - 1 : prog.day, doneToday };
+  }, [g, today]);
 
   const saveIntro = useCallback((stats: IntroStats): 'first' | 'latest' => {
     const which = g.intro.first ? 'latest' : 'first';
@@ -197,6 +245,7 @@ export function useGym(talkGood: Partial<Record<ShapeId, number>>, talkedToday: 
       ? { id: g.path.id, day: g.path.lastDone === today ? g.path.day - 1 : g.path.day, doneToday: g.path.lastDone === today }
       : null,
     pathsDone: g.pathsDone ?? [],
+    pathStatus,
     startPath,
     leavePath,
     completePathDay,

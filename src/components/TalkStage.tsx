@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronUp, Lock, Play, Square, RotateCcw, ArrowRight, ArrowLeft, Sparkles, Share2 } from 'lucide-react';
+import { ChevronUp, Lock, Play, Square, RotateCcw, ArrowRight, ArrowLeft, Sparkles, Share2, Check, Circle, HelpCircle } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { SHAPES, beatProgress, fillStarter, formatClock, roundSeconds, type CueLevel, type ShapeId } from '../lib/talk';
 import type { TalkPhase, TalkResult, TalkNotice } from '../hooks/useTalk';
@@ -49,10 +49,14 @@ export interface TalkStageProps {
   prompt?: string;
   promptLabel?: string;
   onShare: () => void;
+  /** Open the framework's lesson. */
+  onLearn?: () => void;
+  /** Bottom hint after a result (defaults to "new word"). */
+  nextLabel?: string;
 }
 
 /** Elapsed ms + live voice level while talking, at animation-frame rate. */
-function useTalkClock(startedAt: number | null, level: () => number) {
+export function useTalkClock(startedAt: number | null, level: () => number) {
   const [state, setState] = useState({ elapsed: 0, level: 0 });
   const levelRef = useRef(level);
   levelRef.current = level;
@@ -179,6 +183,14 @@ export function TalkStage(p: TalkStageProps) {
                 </span>
                 <span className={isRtl ? 'font-sans text-xs' : ''}>{shapeLabels.name} · <span dir="ltr">{secs(p.seconds)}</span></span>
               </button>
+              {p.onLearn && (
+                <button
+                  onClick={e => { stop(e); p.onLearn!(); }}
+                  className="pointer-events-auto -mt-1 flex items-center gap-1 text-xs text-zinc-400 underline-offset-4 hover:text-zinc-800 hover:underline dark:hover:text-zinc-200"
+                >
+                  <HelpCircle size={12} strokeWidth={2.2} /> {lang.labels.studio.how}
+                </button>
+              )}
               {p.offerShape && (
                 <button
                   onClick={e => { stop(e); p.onAcceptOffer(); }}
@@ -243,6 +255,8 @@ export function TalkStage(p: TalkStageProps) {
               onUpgrade={p.onUpgrade}
               onFlagCoach={p.onFlagCoach}
               onShare={p.daily != null ? p.onShare : undefined}
+              shapeName={shapeLabels.name}
+              beats={lang.labels.studio.learn[p.shape].beats}
             />
           )}
         </div>
@@ -298,7 +312,7 @@ export function TalkStage(p: TalkStageProps) {
                 {p.notice === 'micBlocked' ? t.micBlocked
                   : p.notice === 'holdLonger' ? t.holdLonger
                   : p.notice === 'copied' ? t.copied
-                  : p.phase === 'result' ? t.newWord
+                  : p.phase === 'result' ? (p.nextLabel ?? t.newWord)
                   : <>
                       {t.hold}
                       {!p.micReady && <span className="mt-1 block text-zinc-300 dark:text-zinc-600">{t.micFirst}</span>}
@@ -325,9 +339,11 @@ export function TalkStage(p: TalkStageProps) {
   );
 }
 
-function ResultCard({
+export function ResultCard({
   result,
   words,
+  shapeName,
+  beats,
   isPlaying,
   againSeconds,
   onAgain,
@@ -353,6 +369,9 @@ function ResultCard({
   onUpgrade: () => void;
   onFlagCoach: () => void;
   onShare?: () => void;
+  /** Framework name and its step names, for the coach's step check. */
+  shapeName?: string;
+  beats?: string[];
 }) {
   const { lang } = useLanguage();
   const t = lang.labels.talk;
@@ -425,7 +444,21 @@ function ResultCard({
           onClick={e => e.stopPropagation()}
         >
           <p className={`${mono} text-[10px] uppercase tracking-[0.18em] text-orange-600 dark:text-orange-400`}>{c.title}</p>
+          {beats && coached.beats?.length === beats.length && (
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs" aria-label={shapeName}>
+              {shapeName && <span className="font-medium text-zinc-700 dark:text-zinc-200">{shapeName}</span>}
+              {beats.map((b, i) => (
+                <span key={i} className={`flex items-center gap-1 ${coached.beats![i] ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`}>
+                  {coached.beats![i] ? <Check size={12} strokeWidth={3} /> : <Circle size={9} strokeWidth={2.4} />}
+                  {b}
+                </span>
+              ))}
+            </div>
+          )}
           <p className="text-[15px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50">{coached.hint}</p>
+          {coached.structure?.note && beats && (
+            <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">{coached.structure.note}</p>
+          )}
           {coached.fix.said && !flagged && (
             <div className="flex flex-col gap-1 text-sm">
               <span className="text-zinc-500 dark:text-zinc-400">
@@ -541,7 +574,7 @@ function ResultCard({
   );
 }
 
-function FixNote({ text, label }: { text: string; label: string }) {
+export function FixNote({ text, label }: { text: string; label: string }) {
   return (
     <p className="max-w-xs text-sm text-orange-700 dark:text-orange-300">
       <span className="me-1 opacity-70">{label}</span>
@@ -551,7 +584,7 @@ function FixNote({ text, label }: { text: string; label: string }) {
 }
 
 /** Underline the practice word(s) wherever they appear in the transcript. */
-function Highlight({ text, words }: { text: string; words: string[] }) {
+export function Highlight({ text, words }: { text: string; words: string[] }) {
   const clean = text.length > 160 ? text.slice(0, 160).trimEnd() + '…' : text;
   const terms = words.map(w => w.trim()).filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (!terms.length) return <>{clean}</>;

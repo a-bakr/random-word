@@ -418,6 +418,117 @@ registerLanguage({
     ui: {
       noTranscript: 'No transcript',
     },
+    studio: {
+      words: 'Words',
+      how: 'How it works',
+      useFor: 'Use it for',
+      example: 'Example',
+      hear: 'Hear it',
+      stopHear: 'Stop',
+      tryIt: 'Try it',
+      pick: 'Pick a framework',
+      best: 'best here',
+      next: 'Next',
+      tapNext: 'tap for the next one',
+      pathDone: 'Path done · keep practising',
+      close: 'Close',
+      learn: {
+        line: {
+          what: 'One clear sentence. A warm-up for your mouth and mind.',
+          when: 'any word, any time. A quick start.',
+          beats: ['Sentence'],
+          steps: ['Say one full sentence that uses the word. Then stop.'],
+          example: { topic: 'coffee', lines: ['I drink my first coffee before I check my phone.'] },
+        },
+        three: {
+          what: 'Three short points. Easy to say, easy to remember.',
+          when: 'presenting, explaining, giving reasons.',
+          beats: ['First', 'Second', 'Finally'],
+          steps: ['Start with the simplest point.', 'Add a different one.', 'End with your strongest point.'],
+          example: {
+            topic: 'my city',
+            lines: [
+              'Three things about my city. First, the food is cheap and amazing.',
+              'Second, people talk to strangers.',
+              'And finally, the sea is ten minutes from anywhere.',
+            ],
+          },
+        },
+        point: {
+          what: 'Your opinion first, then why. Clear and convincing.',
+          when: 'meetings, opinions, “what do you think?”',
+          beats: ['Point', 'Reason', 'Example', 'Point'],
+          steps: ['Say your point in one sentence.', 'Give one reason.', 'Give one real example.', 'Say your point again, shorter.'],
+          example: {
+            topic: 'working from home',
+            lines: [
+              'The thing about working from home is that it saves time.',
+              'Because I do not lose two hours on the road.',
+              'For example, last month I used that time to finish a course.',
+              'So working from home gives me my evenings back.',
+            ],
+          },
+        },
+        story: {
+          what: 'One moment, then the lesson. People remember stories.',
+          when: 'small talk, toasts, “tell me about…”',
+          beats: ['Moment', 'Lesson', 'Now'],
+          steps: ['Pick one moment. Say when and where.', 'Say what it taught you.', 'Say what you do now because of it.'],
+          example: {
+            topic: 'travel',
+            lines: [
+              'One time, I missed the last train in Rome.',
+              'What I learned is that getting lost shows you the real city.',
+              'So now, I always walk one street without a map.',
+            ],
+          },
+        },
+        bridge: {
+          what: 'Link two words. Trains fast, creative thinking.',
+          when: 'changing topics, making an idea stick.',
+          beats: ['Link'],
+          steps: ['Find one way the two are alike, then say why.'],
+          example: {
+            topic: 'coffee & meetings',
+            lines: ['Coffee is like a meeting, because a short one wakes you up and a long one makes you tired.'],
+          },
+        },
+        star: {
+          what: 'Prove a skill with a true story: what you did, and what changed.',
+          when: 'interviews: “Tell me about a time…”',
+          beats: ['Situation', 'Task', 'Action', 'Result'],
+          steps: [
+            'Where and when, and what the problem was.',
+            'What you had to do.',
+            'What you did. Say “I”, not “we”. This is the longest part.',
+            'What changed. Use a number if you can.',
+          ],
+          example: {
+            topic: 'a hard problem',
+            lines: [
+              'The situation was: our app crashed the night before a big launch.',
+              'My task was to find the bug in four hours.',
+              'So I split the code in half, tested each part, and found one bad line.',
+              'The result was: we launched on time, with zero crashes.',
+            ],
+          },
+        },
+        update: {
+          what: 'What happened, why it matters, what comes next.',
+          when: 'meetings, stand-ups, updates to your manager.',
+          beats: ['What', 'So what', 'Now what'],
+          steps: ['Say what happened, in one sentence.', 'Say why it matters to them.', 'Say what happens next, and what you need.'],
+          example: {
+            topic: 'the delay',
+            lines: [
+              "Here's what happened: the design is two days late.",
+              'Why it matters: the launch moves to Thursday.',
+              'Next, we finish testing on Monday. I need your OK on the new date.',
+            ],
+          },
+        },
+      },
+    },
   },
   generateWord: () => generate() as string,
   generateTalkWord,

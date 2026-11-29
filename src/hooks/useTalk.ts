@@ -5,19 +5,30 @@ import type { LanguageConfig } from '../lib/languages/registry';
 import {
   SHAPES,
   SHAPE_ORDER,
+  PROMPT_SHAPES,
   OFFER_AFTER,
   MIN_ROUND_MS,
   roundSeconds,
   cueLevel,
   nextShape,
+  isShapeId,
   type ShapeId,
 } from '../lib/talk';
+import { PATHS, promptAt, promptShape, isPathId, type PathId } from '../lib/paths';
 import { createSpeechMeter, wordsPerMinute, pausesPerMinute, type SpeechMeter } from '../lib/speechMeter';
+import { shuffle } from '../lib/utils';
 import { useTalkProgress } from './useTalkProgress';
 import { track } from '../lib/track';
 
 export type TalkPhase = 'idle' | 'talking' | 'result';
 export type TalkNotice = 'holdLonger' | 'micBlocked' | 'copied' | null;
+
+/** What Talk draws from: random words, or a real-life context's prompt bank. */
+export type TalkContext = 'words' | PathId;
+
+export function isTalkContext(v: unknown): v is TalkContext {
+  return v === 'words' || isPathId(v);
+}
 
 export interface TalkResult {
   round: number;
@@ -42,12 +53,28 @@ export interface TalkResult {
 
 type RoundStats = { wpm: number | null; pauses: number; pausesPerMin: number | null; melody: number | null };
 
+/**
+ * One shown item. Words items carry their words; prompt items carry a reference into
+ * a context's bank and are resolved in the current language at render time, so
+ * switching language re-renders the same prompt.
+ */
+interface Item {
+  words: string[];
+  daily?: number;
+  ref?: { path: PathId; i: number };
+  /** Set when this prompt is the path's day prompt (finishing it advances the path). */
+  pathDay?: number;
+}
+
+type History = { list: Item[]; pos: number };
+
 const LAST_KEY = 'lastTalkWords';
 const MIC_KEY = 'talkMicReady';
+const PIN_KEY = 'talkPins';
 const HISTORY_MAX = 20;
 
 /**
- * Talk mode session: the current word(s), the shape, the round loop
+ * Talk session: the context, the current word or prompt, the shape, the round loop
  * (idle → talking → result → Again), and the speech meter for the live round.
  * Recording itself (MediaRecorder + transcript) stays in App; App calls `begin`
  * with the mic stream and `finish` with the transcript.
@@ -56,8 +83,17 @@ export function useTalk(lang: LanguageConfig) {
   const progress = useTalkProgress();
   const shape = progress.shape;
 
-  /** `daily` is the word-of-the-day number when this is the shared daily word. */
-  const [entry, setEntry] = useState<{ words: string[]; key: number; daily?: number; prompt?: string; path?: string } | null>(null);
+  const [context, setContextState] = useState<TalkContext>('words');
+  const [item, setItem] = useState<(Item & { key: number }) | null>(null);
+  /** Frameworks the user chose per context. Words always has one (the ladder shape). */
+  const [pins, setPins] = useState<Partial<Record<TalkContext, ShapeId>>>(() => {
+    let saved: Partial<Record<TalkContext, ShapeId>> = {};
+    try { saved = JSON.parse(localStorage.getItem(PIN_KEY) ?? '{}') ?? {}; } catch { /* ignore */ }
+    const clean: Partial<Record<TalkContext, ShapeId>> = {};
+    for (const [k, v] of Object.entries(saved)) if (isTalkContext(k) && isShapeId(v)) clean[k] = v;
+    if (!clean.words) clean.words = SHAPE_ORDER.includes(progress.shape) ? progress.shape : 'line';
+    return clean;
+  });
   /** Every finished round on the current word (for the share card). */
   const [roundsLog, setRoundsLog] = useState<{ durationMs: number; pausesPerMin: number | null; melody: number | null }[]>([]);
   const [phase, setPhase] = useState<TalkPhase>('idle');
@@ -79,8 +115,10 @@ export function useTalk(lang: LanguageConfig) {
   // "Again · fix it": same length as the last round, to fix one thing (accuracy) rather
   // than go faster (fluency).
   const [fixSeconds, setFixSeconds] = useState<number | null>(null);
-  const historyRef = useRef<string[][]>([]);
-  const posRef = useRef(-1);
+  /** Back/forward history per context, so each context keeps its own place. */
+  const histRef = useRef<Partial<Record<TalkContext, History>>>({});
+  /** Per-context shuffled prompt order: no repeats until the bank runs out. */
+  const queueRef = useRef<Partial<Record<PathId, number[]>>>({});
   const langCacheRef = useRef<Record<string, string[]>>({});
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -107,22 +145,55 @@ export function useTalk(lang: LanguageConfig) {
     return SHAPES[s].words === 1 ? words.slice(0, 1) : words;
   };
 
-  const show = (words: string[], daily?: number) => {
-    setEntry({ words, key: Date.now(), daily });
+  /** The framework an item is practised with: the user's pick, else the prompt's best fit. */
+  const shapeFor = (ctx: TalkContext, it?: Item | null, p = pins): ShapeId => {
+    if (ctx === 'words') return p.words ?? 'line';
+    return p[ctx] ?? (it?.ref ? promptShape(it.ref.path, it.ref.i) : PATHS[ctx].shape);
+  };
+
+  const resetRound = () => {
     setRoundsLog([]);
     setPhase('idle');
     setRound(1);
     setResult(null);
     setFixSeconds(null);
     lastStatsRef.current = null;
-    langCacheRef.current = { [lang.code]: words };
-    try { localStorage.setItem(LAST_KEY, JSON.stringify({ lang: lang.code, words })); } catch { /* ignore */ }
   };
 
-  const pushHistory = (words: string[]) => {
-    const h = historyRef.current.slice(0, posRef.current + 1);
-    historyRef.current = [...h, words].slice(-HISTORY_MAX);
-    posRef.current = historyRef.current.length - 1;
+  /** Put an item on screen with its framework. */
+  const apply = (ctx: TalkContext, it: Item, p = pins) => {
+    const s = shapeFor(ctx, it, p);
+    if (s !== shape) progress.setShape(s);
+    const shown = ctx === 'words' ? { ...it, words: fitWords(it.words, s) } : it;
+    const h = histRef.current[ctx];
+    if (h && h.list[h.pos] === it) h.list[h.pos] = shown;
+    setItem({ ...shown, key: Date.now() });
+    resetRound();
+    if (ctx === 'words') {
+      langCacheRef.current = { [lang.code]: shown.words };
+      try { localStorage.setItem(LAST_KEY, JSON.stringify({ lang: lang.code, words: shown.words })); } catch { /* ignore */ }
+    }
+  };
+
+  const pushHistory = (ctx: TalkContext, it: Item) => {
+    const h = histRef.current[ctx] ?? { list: [], pos: -1 };
+    const list = [...h.list.slice(0, h.pos + 1), it].slice(-HISTORY_MAX);
+    histRef.current[ctx] = { list, pos: list.length - 1 };
+  };
+
+  const show = (ctx: TalkContext, it: Item) => {
+    pushHistory(ctx, it);
+    apply(ctx, it);
+  };
+
+  /** Next prompt index from a context's bank, never the one on screen. */
+  const nextIndex = (path: PathId, current?: number): number => {
+    let q = queueRef.current[path] ?? [];
+    if (!q.length) q = shuffle(PATHS[path].prompts.map((_, i) => i));
+    let i = q.shift()!;
+    if (i === current && q.length) { q.push(i); i = q.shift()!; }
+    queueRef.current[path] = q;
+    return i;
   };
 
   const setNotice = (n: TalkNotice) => {
@@ -131,85 +202,130 @@ export function useTalk(lang: LanguageConfig) {
     if (n) noticeTimerRef.current = setTimeout(() => setNoticeState(null), 3000);
   };
 
-  /** Show a word on entering Talk mode: the last one shown, else a fresh one. Never counts against quota. */
-  const ensureWord = () => {
-    if (entry) return;
-    let words: string[] | null = null;
+  /** A fresh words item: the last one shown (on first open), else a new one. */
+  const firstWords = (): Item => {
     try {
       const saved = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null');
       if (saved && saved.lang === lang.code && Array.isArray(saved.words) && saved.words.length) {
-        words = fitWords(saved.words.map(String), shape);
+        return { words: saved.words.map(String) };
       }
     } catch { /* ignore */ }
-    words ??= pickWords(shape);
-    pushHistory(words);
-    show(words);
+    return { words: pickWords(shapeFor('words')) };
+  };
+
+  /**
+   * Switch context. A path context opens on its day prompt when `day` is given (the day
+   * is still to do), else where it was left, else a first practice prompt. Switching
+   * never counts against the daily quota. Calling it again for the context on screen
+   * keeps the current round.
+   */
+  const setContext = (ctx: TalkContext, day?: number | null, pin?: ShapeId) => {
+    const same = ctx === context && item != null;
+    let p = pins;
+    if (pin && pins[ctx] !== pin) {
+      if (same) { cycleShape(pin); return; }
+      p = { ...pins, [ctx]: pin };
+      setPins(p);
+      try { localStorage.setItem(PIN_KEY, JSON.stringify(p)); } catch { /* ignore */ }
+    }
+    setContextState(ctx);
+    const showIn = (it: Item) => { pushHistory(ctx, it); apply(ctx, it, p); };
+    if (ctx !== 'words' && day) {
+      const h = histRef.current[ctx];
+      const cur = h?.list[h.pos];
+      if (same && cur?.pathDay === day) return;
+      if (cur?.pathDay === day && cur.ref?.i === day - 1) { apply(ctx, cur, p); return; }
+      showIn({ words: [], ref: { path: ctx, i: day - 1 }, pathDay: day });
+      track('path_prompt_opened', { path: ctx, day, language: lang.code });
+      return;
+    }
+    if (same) return;
+    const h = histRef.current[ctx];
+    if (h && h.pos >= 0) { apply(ctx, h.list[h.pos], p); return; }
+    showIn(ctx === 'words' ? firstWords() : { words: [], ref: { path: ctx, i: nextIndex(ctx) } });
+  };
+
+  /** Show a word on entering Talk mode when nothing is on screen. Never counts against quota. */
+  const ensureWord = () => {
+    if (item) return;
+    setContext(context);
   };
 
   /** Show the shared word of the day (free: it never counts against the daily quota). */
   const showDaily = (word: string, n: number) => {
-    const words = fitWords([word], shape);
-    pushHistory(words);
-    show(words, n);
+    setContextState('words');
+    show('words', { words: [word], daily: n });
     track('daily_word_opened', { n, language: lang.code });
   };
 
-  /** Show a real-life prompt (Paths) in a given framework; `topic` fills {word}. Free of quota. */
-  const showPrompt = (prompt: { q: string; topic: string }, toShape: ShapeId, pathId: string) => {
-    if (toShape !== shape) progress.setShape(toShape);
-    const words = [prompt.topic];
-    pushHistory(words);
-    show(words);
-    setEntry({ words, key: Date.now(), prompt: prompt.q, path: pathId });
-    track('path_prompt_opened', { path: pathId, language: lang.code });
-  };
+  const hist = histRef.current[context];
+  /** True when "next" will re-show an item from history (doesn't count as new content). */
+  const canStepForward = !!hist && hist.pos >= 0 && hist.pos < hist.list.length - 1;
 
-  /** True when "next" will re-show a word from history (doesn't count as new content). */
-  const canStepForward = posRef.current >= 0 && posRef.current < historyRef.current.length - 1;
-
+  /** Next: forward through history, else a new word, or the next prompt in this context. */
   const newWord = () => {
-    if (canStepForward) {
-      posRef.current += 1;
-      show(fitWords(historyRef.current[posRef.current], shape));
+    const h = histRef.current[context];
+    if (h && h.pos < h.list.length - 1) {
+      h.pos += 1;
+      apply(context, h.list[h.pos]);
       return;
     }
-    const words = pickWords(shape);
-    pushHistory(words);
-    show(words);
-    track('word_generated', { word: words.join(' + '), mode: 'talk', shape, language: lang.code });
+    if (context === 'words') {
+      const s = shapeFor('words');
+      const words = pickWords(s);
+      show('words', { words });
+      track('word_generated', { word: words.join(' + '), mode: 'talk', shape: s, language: lang.code });
+      return;
+    }
+    const i = nextIndex(context, item?.ref?.i);
+    show(context, { words: [], ref: { path: context, i } });
+    track('word_generated', { word: promptAt(context, i, 'en').topic, mode: 'talk', context, prompt: i, language: lang.code });
   };
 
   const goBack = (): boolean => {
-    if (posRef.current <= 0) return false;
-    posRef.current -= 1;
-    show(fitWords(historyRef.current[posRef.current], shape));
+    const h = histRef.current[context];
+    if (!h || h.pos <= 0) return false;
+    h.pos -= 1;
+    apply(context, h.list[h.pos]);
     return true;
   };
 
+  /** Prompts re-render in the new language by themselves; words get a word in the new language. */
   const onLanguageChange = () => {
-    if (!entry) return;
+    if (context !== 'words') { delete histRef.current.words; return; }
+    if (!item) return;
     const words = langCacheRef.current[lang.code] ?? pickWords(shape);
     const cache = { ...langCacheRef.current, [lang.code]: words };
-    historyRef.current = [words];
-    posRef.current = 0;
-    show(words);
+    const it = { words };
+    histRef.current.words = { list: [it], pos: 0 };
+    apply('words', it);
     langCacheRef.current = cache;
   };
 
+  /** The framework this item fits best (marked in the picker). */
+  const recommended: ShapeId | null = context !== 'words' && item ? shapeFor(context, item, {}) : null;
+
+  /**
+   * Choose a framework (or cycle to the next). It sticks for this context; picking the
+   * recommended one in a prompt context lets each prompt suggest its own again.
+   */
   const cycleShape = (to?: ShapeId) => {
-    const next = to ?? SHAPE_ORDER[(SHAPE_ORDER.indexOf(shape) + 1) % SHAPE_ORDER.length];
+    const order = context === 'words' ? SHAPE_ORDER : PROMPT_SHAPES;
+    const next = to ?? order[(order.indexOf(shape) + 1) % order.length];
+    const nextPins = { ...pins };
+    if (context !== 'words' && next === recommended) delete nextPins[context];
+    else nextPins[context] = next;
+    setPins(nextPins);
+    try { localStorage.setItem(PIN_KEY, JSON.stringify(nextPins)); } catch { /* ignore */ }
     progress.setShape(next);
-    track('talk_shape_changed', { shape: next, from: shape, language: lang.code });
-    if (entry) {
-      const words = fitWords(entry.words, next);
-      historyRef.current[posRef.current] = words;
-      setEntry({ ...entry, words });
+    track('talk_shape_changed', { shape: next, from: shape, context, language: lang.code });
+    if (item) {
+      const words = context === 'words' ? fitWords(item.words, next) : item.words;
+      const h = histRef.current[context];
+      if (h && h.pos >= 0) h.list[h.pos] = { ...h.list[h.pos], words };
+      setItem({ ...item, words });
     }
-    setPhase('idle');
-    setRound(1);
-    setResult(null);
-    setFixSeconds(null);
-    lastStatsRef.current = null;
+    resetRound();
   };
 
   /** Recording started: begin a round. From a result screen, holding again is an Again round. */
@@ -230,7 +346,7 @@ export function useTalk(lang: LanguageConfig) {
       setMicReady(true);
       try { localStorage.setItem(MIC_KEY, '1'); } catch { /* ignore */ }
     }
-    track('talk_started', { shape, round: nextRound, language: lang.code });
+    track('talk_started', { shape, round: nextRound, context, language: lang.code });
   };
 
   /** Recording stopped. Returns false when the round was too short and was discarded. */
@@ -296,6 +412,7 @@ export function useTalk(lang: LanguageConfig) {
       shape,
       round,
       fix,
+      context,
       target_s: seconds,
       duration_ms: Math.round(m.durationMs),
       wpm,
@@ -318,19 +435,36 @@ export function useTalk(lang: LanguageConfig) {
     setRound(result.round + 1);
     setFixSeconds(opts?.fix ? result.seconds : null);
     setPhase('idle');
-    track('talk_again', { shape, round: result.round + 1, fix: !!opts?.fix, language: lang.code });
+    track('talk_again', { shape, round: result.round + 1, fix: !!opts?.fix, context, language: lang.code });
   };
 
   // The next shape unlocks by skill: enough good rounds (≤1 long pause), not just time spent.
   const next = nextShape(shape);
   const offerShape =
-    phase === 'idle' && round === 1 && next && progress.goodOn(shape) >= OFFER_AFTER && progress.roundsOn(next) === 0
+    context === 'words' && phase === 'idle' && round === 1 && next && progress.goodOn(shape) >= OFFER_AFTER && progress.roundsOn(next) === 0
       ? next
       : null;
 
+  // The item, resolved in the current language.
+  let entry: { words: string[]; key: number; daily?: number; prompt?: string; path?: PathId; pathDay?: number } | null = null;
+  if (item) {
+    if (item.ref) {
+      const p = promptAt(item.ref.path, item.ref.i, lang.code);
+      entry = { words: [p.topic], key: item.key, prompt: p.q, path: item.ref.path, pathDay: item.pathDay };
+    } else {
+      entry = { words: item.words, key: item.key, daily: item.daily };
+    }
+  }
+
   return {
     entry,
+    context,
     shape,
+    /** The framework Words uses (the ladder shape). */
+    wordsShape: pins.words ?? 'line',
+    /** Frameworks offered in this context. */
+    shapes: context === 'words' ? SHAPE_ORDER : PROMPT_SHAPES,
+    recommended,
     phase,
     round,
     seconds: fixSeconds ?? roundSeconds(shape, round),
@@ -341,19 +475,21 @@ export function useTalk(lang: LanguageConfig) {
     notice,
     micReady,
     cue: cueLevel(progress.roundsOn(shape)),
+    roundsOn: progress.roundsOn,
     dailyCount: progress.dailyCount,
     /** Good rounds per shape (feeds the skill map). */
     good: progress.good,
     offerShape,
     canStepForward,
+    canGoBack: !!hist && hist.pos > 0,
     level: () => meterRef.current?.level() ?? 0,
     isLive: () => meterRef.current != null,
     /** The last round's audio (16 kHz WAV) for the AI coach. */
     lastWav: () => wavRef.current,
+    setContext,
     ensureWord,
     newWord,
     showDaily,
-    showPrompt,
     roundsLog,
     goBack,
     onLanguageChange,
@@ -366,3 +502,5 @@ export function useTalk(lang: LanguageConfig) {
     setNotice,
   };
 }
+
+export type Talk = ReturnType<typeof useTalk>;

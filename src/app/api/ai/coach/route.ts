@@ -37,8 +37,13 @@ const SCHEMA = {
     delivery: { ...S, description: 'One short note on voice: pace, pauses, energy, melody.' },
     praise: { ...S, description: 'One specific thing done well.' },
     better_version: { ...S, description: 'The same talk in clear, natural language, same ideas, at most 70 words.' },
+    beats: {
+      type: 'ARRAY',
+      items: { type: 'BOOLEAN' },
+      description: 'One entry per framework step, in order: true if the speaker clearly did that step.',
+    },
   },
-  required: ['transcript', 'fillers', 'structure', 'hint', 'fix', 'phrase', 'delivery', 'praise', 'better_version'],
+  required: ['transcript', 'fillers', 'structure', 'hint', 'fix', 'phrase', 'delivery', 'praise', 'better_version', 'beats'],
 };
 
 
@@ -55,7 +60,8 @@ export async function POST(req: Request) {
 
   const langName = body.lang === 'ar' ? 'Arabic (simple Modern Standard Arabic)' : 'English';
   const words = Array.isArray(body.words) ? body.words.map(String).slice(0, 2).join(' + ') : '';
-  const framework = String(body.framework ?? '').slice(0, 200);
+  const framework = String(body.framework ?? '').slice(0, 300);
+  const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 200) : '';
   const m = body.meter ?? {};
   const measured = [
     m.wpm != null ? `pace ${m.wpm} words/min` : null,
@@ -64,7 +70,7 @@ export async function POST(req: Request) {
   ].filter(Boolean).join(', ');
 
   const system = `You are the speaking coach in Faseeh, a practice app for adults who want to speak clearly and confidently in ${langName}.
-The user just answered out loud about the word "${words}" using this framework: ${framework || 'free talk'}.
+The user just answered out loud ${prompt ? `this question: "${prompt}"` : `about the word "${words}"`} using this framework: ${framework || 'free talk'}.
 Rules:
 - Coach for being clearly understood, not for a native accent.
 - Only flag clear language errors, never style preferences. Quote the user's exact words.

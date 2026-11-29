@@ -1,16 +1,17 @@
 'use client';
 
-import { Type, Zap, MessageCircle, Target, SlidersHorizontal, Info, Languages } from 'lucide-react';
+import { Type, Zap, MessageCircle, Target, SlidersHorizontal, Info, Languages, AudioLines } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getAllLanguages } from '../lib/languages/registry';
 import type { LanguageCode } from '../lib/languages/registry';
 
-export type AppMode = 'words' | 'twisters' | 'talk' | 'practice' | 'settings' | 'about' | 'paywall';
+export type AppMode = 'words' | 'twisters' | 'talk' | 'studio' | 'practice' | 'settings' | 'about' | 'paywall';
 
 const NAV_ITEMS = [
   { id: 'words',    Icon: Type              },
   { id: 'twisters', Icon: Zap               },
   { id: 'talk',     Icon: MessageCircle     },
+  { id: 'studio',   Icon: AudioLines        },
   { id: 'practice', Icon: Target            },
   { id: 'settings', Icon: SlidersHorizontal },
   { id: 'about',    Icon: Info              },
@@ -44,7 +45,7 @@ export function TopBar({
     >
       <div
         data-onb="modes"
-        className="flex items-center gap-1 pointer-events-auto"
+        className="flex items-center gap-0.5 min-[420px]:gap-1 pointer-events-auto"
         onClick={e => e.stopPropagation()}
       >
         {NAV_ITEMS.map(({ id, Icon }) => {
@@ -55,7 +56,7 @@ export function TopBar({
               onClick={e => { e.stopPropagation(); onMenuSelect(id); }}
               aria-label={id}
               style={{ filter: 'url(#sketch)' }}
-              className={`rounded-full p-3 transition-all duration-300 ${
+              className={`rounded-full p-2.5 min-[420px]:p-3 transition-all duration-300 ${
                 active
                   ? 'text-zinc-900 dark:text-zinc-50 bg-zinc-900/10 dark:bg-zinc-50/10'
                   : 'text-zinc-500 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-50'
@@ -71,7 +72,7 @@ export function TopBar({
           aria-label={`Switch language — ${lang.nativeName}`}
           title={lang.nativeName}
           style={{ filter: 'url(#sketch)' }}
-          className="rounded-full p-3 transition-all duration-300 text-zinc-500 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-50"
+          className="rounded-full p-2.5 min-[420px]:p-3 transition-all duration-300 text-zinc-500 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-50"
         >
           <Languages size={20} strokeWidth={2.5} />
         </button>

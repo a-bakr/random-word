@@ -10,6 +10,9 @@ export type ShapeId = 'line' | 'three' | 'point' | 'story' | 'bridge' | 'star' |
 
 export const SHAPE_ORDER: ShapeId[] = ['line', 'three', 'point', 'story', 'bridge'];
 
+/** Frameworks offered for real-life prompts (Bridge needs two words, so it stays with Words). */
+export const PROMPT_SHAPES: ShapeId[] = ['line', 'three', 'point', 'story', 'star', 'update'];
+
 export interface ShapeDef {
   /** Target length of the first round, in seconds. */
   seconds: number;

@@ -12,6 +12,8 @@ export interface CoachResult {
   delivery: string;
   praise: string;
   better_version: string;
+  /** Per framework step, in order: did the speaker do it? */
+  beats?: boolean[];
   remaining?: number;
 }
 
