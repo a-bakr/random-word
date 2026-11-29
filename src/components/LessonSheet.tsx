@@ -21,7 +21,7 @@ function stop(e: React.SyntheticEvent) {
  */
 export function LessonSheet({ shape, onClose }: { shape: ShapeId; onClose: () => void }) {
   const { lang } = useLanguage();
-  const s = lang.labels.studio;
+  const s = lang.labels.guide;
   const L = s.learn[shape];
   const name = lang.labels.talk.shapes[shape].name;
   const def = SHAPES[shape];

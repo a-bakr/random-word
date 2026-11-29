@@ -4,7 +4,6 @@
 
 import type { ConnectSkill } from './scenes';
 import type { ShapeId } from './talk';
-import type { MeterResult } from './speechMeter';
 
 export type SkillId = 'voice' | 'sounds' | 'answer' | 'story' | ConnectSkill;
 export type SkillGroup = 'sound' | 'shape' | 'connect';
@@ -68,16 +67,6 @@ export const VOICE_PASS = {
   pauseMax: 1600,
   landSt: -2,            // the ending falls by at least 2 semitones
 };
-
-/** Judge one voice-drill recording against the pass rules. */
-export function judgeVoice(drill: VoiceDrillId, m: MeterResult) {
-  const melodyOk = m.melody != null && m.melody >= VOICE_PASS.melody;
-  const pause = m.pauses.filter(p => p.ms >= VOICE_PASS.pauseMin && p.ms <= VOICE_PASS.pauseMax)
-    .sort((a, b) => b.ms - a.ms)[0] ?? null;
-  const landOk = m.endingSt != null && m.endingSt <= VOICE_PASS.landSt;
-  const pass = drill === 'melody' ? melodyOk : drill === 'pause' ? !!pause : landOk;
-  return { pass, melodyOk, pause, landOk };
-}
 
 /** Lines per drill. In "pause" lines, `|` marks where to pause; the word after it is the key word. */
 export const VOICE_LINES: Record<string, Record<VoiceDrillId, string[]>> = {

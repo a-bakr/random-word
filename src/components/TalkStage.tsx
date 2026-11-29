@@ -2,57 +2,421 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronUp, Lock, Play, Square, RotateCcw, ArrowRight, ArrowLeft, Sparkles, Share2, Check, Circle, HelpCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, Circle, HelpCircle, Lock, Play, RotateCcw, Share2, Sparkles, Square } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
-import { SHAPES, beatProgress, fillStarter, formatClock, roundSeconds, type CueLevel, type ShapeId } from '../lib/talk';
-import type { TalkPhase, TalkResult, TalkNotice } from '../hooks/useTalk';
+import { SHAPES, beatProgress, fillStarter, formatClock, roundSeconds, type ShapeId } from '../lib/talk';
+import { PATH_DAYS, PATH_IDS, isPathId } from '../lib/paths';
+import type { Talk, TalkContext, TalkResult } from '../hooks/useTalk';
 import type { CoachState } from '../hooks/useCoach';
+import type { Gym } from '../hooks/useGym';
+import { LessonSheet } from './LessonSheet';
+import { track } from '../lib/track';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
+const SEEN_KEY = 'learnSeen';
+const CONTEXTS: TalkContext[] = ['words', ...PATH_IDS];
+
+function stop(e: React.SyntheticEvent) {
+  e.stopPropagation();
+}
+
+function readSeen(): ShapeId[] {
+  try { const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
 
 export interface TalkStageProps {
-  words: string[];
-  wordKey: number;
-  shape: ShapeId;
-  cue: CueLevel;
-  phase: TalkPhase;
-  round: number;
-  seconds: number;
-  startedAt: number | null;
-  locked: boolean;
-  level: () => number;
-  result: TalkResult | null;
-  dailyCount: number;
-  offerShape: ShapeId | null;
-  notice: TalkNotice;
-  micReady: boolean;
+  talk: Talk;
+  pathStatus: Gym['pathStatus'];
+  /** A context chip: Words or a real-life path. */
+  onContext: (ctx: TalkContext) => void;
+  onNext: () => void;
   isPlaying: boolean;
-  onCycleShape: () => void;
-  onAcceptOffer: () => void;
-  onAgain: () => void;
   onTogglePlay: () => void;
   onDone: () => void;
-  /** Hide the bottom row (e.g. while the onboarding tour sits on top). */
   hideFooter?: boolean;
-  /** AI coach for the current result. */
   coach: CoachState;
   onCoach: () => void;
   onAgainFix: () => void;
   onHearBetter: () => void;
   onUpgrade: () => void;
   onFlagCoach: () => void;
-  /** During an "Again · fix it" round: the fix to use this time. */
   fixNote: string | null;
-  /** Word-of-the-day number when this is the shared daily word. */
-  daily?: number;
-  /** A real-life prompt (Paths) shown instead of the word, with its eyebrow. */
-  prompt?: string;
-  promptLabel?: string;
   onShare: () => void;
-  /** Open the framework's lesson. */
-  onLearn?: () => void;
-  /** Bottom hint after a result (defaults to "new word"). */
-  nextLabel?: string;
+}
+
+/**
+ * The Talk screen. Pick what to talk about (a word, or a real-life context), see the
+ * framework as numbered steps, open its lesson in place, hold to talk while the steps
+ * guide you, then Again, coach, or Next — which stays in the same context.
+ */
+export function TalkStage(p: TalkStageProps) {
+  const { talk } = p;
+  const { lang } = useLanguage();
+  const t = lang.labels.talk;
+  const s = lang.labels.guide;
+  const g = lang.labels.gym;
+  const isRtl = lang.direction === 'rtl';
+  const mono = isRtl ? 'font-sans' : 'font-mono';
+  const lower = lang.code === 'en';
+  const Arrow = isRtl ? ArrowLeft : ArrowRight;
+  const entry = talk.entry!;
+  const shape = talk.shape;
+  const def = SHAPES[shape];
+  const learn = s.learn[shape];
+  const starters = t.shapes[shape].starters.map(x => fillStarter(x, entry.words, lower));
+
+  const talking = talk.phase === 'talking';
+  const showResult = talk.phase === 'result' && talk.result;
+  const secs = (n: number) => `${n}${t.seconds}`;
+
+  const [picker, setPicker] = useState(false);
+  const [lesson, setLesson] = useState<ShapeId | null>(null);
+
+  // Meet each framework with its lesson, once.
+  useEffect(() => {
+    setPicker(false);
+    if (p.hideFooter || talk.phase !== 'idle') return;
+    const seen = readSeen();
+    if (seen.includes(shape)) return;
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen, shape])); } catch { /* ignore */ }
+    if (talk.roundsOn(shape) > 0) return;
+    setLesson(shape);
+    track('lesson_opened', { shape, auto: true, screen: 'studio', language: lang.code });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape]);
+
+  const openLesson = () => {
+    setLesson(shape);
+    track('lesson_opened', { shape, auto: false, screen: 'studio', language: lang.code });
+  };
+
+  const { elapsed, level } = useTalkClock(talking ? talk.startedAt : null, talk.level);
+  const beats = beatProgress(def.weights, talk.seconds * 1000, elapsed);
+
+  // A light tap on each beat change, where the device supports it.
+  const lastBeatRef = useRef(-1);
+  useEffect(() => {
+    if (!talking) { lastBeatRef.current = -1; return; }
+    if (lastBeatRef.current !== -1 && beats.active !== lastBeatRef.current) {
+      try { navigator.vibrate?.(12); } catch { /* unsupported */ }
+    }
+    lastBeatRef.current = beats.active;
+  }, [beats.active, talking]);
+
+  // Keep the chosen context chip in view.
+  const chipRefs = useRef<Partial<Record<TalkContext, HTMLButtonElement | null>>>({});
+  useEffect(() => {
+    chipRefs.current[talk.context]?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  }, [talk.context]);
+
+  const ctxName = (c: TalkContext) => (c === 'words' ? s.words : g.pathNames[c]);
+  const path = isPathId(talk.context) ? p.pathStatus(talk.context) : null;
+  const daysDone = path ? (path.completed ? PATH_DAYS : path.doneToday ? path.day : path.day - 1) : 0;
+
+  // Eyebrow over the prompt: Again round, today's path day, or the word of the day.
+  const eyebrowRound = talking || talk.phase === 'idle' ? (talk.round > 1 ? talk.round : null) : showResult && talk.result!.round > 1 ? talk.result!.round : null;
+  const eyebrowSecs = showResult ? talk.result!.seconds : talk.seconds;
+
+  const promptSize = talking || showResult ? 'text-[clamp(17px,4.6vw,21px)]' : 'text-[clamp(22px,6.2vw,30px)]';
+  const wordSize = talking || showResult
+    ? 'text-[clamp(28px,8vw,40px)]'
+    : entry.words.length > 1 ? 'text-[clamp(34px,9vw,54px)]' : 'text-[clamp(40px,12vw,72px)]';
+
+  return (
+    <div dir={lang.direction} className="absolute inset-0 pointer-events-none select-none">
+
+      {/* What to talk about */}
+      <div
+        className={`absolute inset-x-0 top-[78px] z-10 overflow-x-auto touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transition-opacity duration-500 ${talking ? 'pointer-events-none opacity-25' : 'pointer-events-auto'}`}
+        onPointerDown={stop}
+        onClick={stop}
+      >
+        <div className="mx-auto flex w-max gap-1.5 px-5 py-1">
+          {CONTEXTS.map(c => {
+            const active = c === talk.context;
+            const st = isPathId(c) ? p.pathStatus(c) : null;
+            return (
+              <button
+                key={c}
+                ref={el => { chipRefs.current[c] = el; }}
+                onClick={() => { if (!active) p.onContext(c); }}
+                aria-pressed={active}
+                className={`flex items-center gap-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] transition-colors duration-200 ${active
+                  ? 'bg-zinc-900 font-medium text-zinc-50 dark:bg-zinc-50 dark:text-zinc-900'
+                  : 'border border-zinc-200 text-zinc-500 hover:text-zinc-900 dark:border-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100'}`}
+              >
+                {ctxName(c)}
+                {st?.completed && <Check size={12} strokeWidth={3} className={active ? '' : 'text-emerald-600'} />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* The path's 7 days, for real-life contexts */}
+      {path && !talking && (
+        <div className="absolute inset-x-0 top-[124px] flex items-center justify-center gap-2" aria-label={g.dayOf.replace('{d}', String(path.day)).replace('{n}', String(PATH_DAYS))}>
+          <span className="flex gap-1" aria-hidden="true">
+            {Array.from({ length: PATH_DAYS }, (_, i) => (
+              <span
+                key={i}
+                className={`h-1 w-4 rounded-full ${i < daysDone
+                  ? 'bg-orange-500'
+                  : i === daysDone && !path.completed && !path.doneToday ? 'bg-orange-200 dark:bg-orange-900/70' : 'bg-zinc-200 dark:bg-zinc-800'}`}
+              />
+            ))}
+          </span>
+          <span dir="ltr" className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">{daysDone}/{PATH_DAYS}</span>
+        </div>
+      )}
+
+      <div className="absolute inset-x-0 top-[140px] bottom-[84px] flex flex-col items-center justify-center px-6">
+        <div className="flex w-full max-w-md flex-col items-center gap-4 text-center">
+
+          {eyebrowRound != null ? (
+            <p className={`${mono} text-[11px] uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400`}>
+              {t.round} {eyebrowRound} · <span dir="ltr">{secs(eyebrowSecs)}</span>
+            </p>
+          ) : entry.pathDay ? (
+            <p className={`${mono} text-[11px] uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400`}>
+              {g.dayOf.replace('{d}', String(entry.pathDay)).replace('{n}', String(PATH_DAYS))}{entry.pathDay === PATH_DAYS ? ` · ${g.boss}` : ''}
+            </p>
+          ) : entry.daily != null ? (
+            <p className={`${mono} text-[11px] uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500`}>
+              {g.wordOfDay} <span dir="ltr">#{entry.daily}</span>
+            </p>
+          ) : null}
+
+          {/* The prompt or word */}
+          <AnimatePresence mode="popLayout">
+            <motion.div
+              key={entry.key}
+              layout="position"
+              className="flex flex-col items-center"
+              initial={{ opacity: 0, filter: 'blur(14px)', scale: 0.94 }}
+              animate={{ opacity: 1, filter: 'blur(0px)', scale: 1 }}
+              exit={{ opacity: 0, filter: 'blur(14px)', scale: 1.04 }}
+              transition={{ duration: 0.55, ease: EASE }}
+            >
+              {entry.prompt ? (
+                <p className={`${promptSize} max-w-sm font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50 transition-[font-size] duration-500`}>
+                  {entry.prompt}
+                </p>
+              ) : entry.words.map((w, i) => (
+                <div key={i} className="flex flex-col items-center">
+                  {i > 0 && <span className="my-1 font-mono text-sm text-zinc-400 dark:text-zinc-500">&amp;</span>}
+                  <h1 className={`${wordSize} font-medium capitalize leading-none tracking-tight text-zinc-900 dark:text-zinc-50 transition-[font-size] duration-500`}>{w}</h1>
+                </div>
+              ))}
+            </motion.div>
+          </AnimatePresence>
+
+          {!showResult && p.fixNote && <FixNote text={p.fixNote} label={lang.labels.coach.thisTime} />}
+
+          {/* The framework: numbered steps (idle), the live guide (talking) */}
+          {!showResult && (
+            <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-start dark:border-zinc-800 dark:bg-zinc-900/50">
+              {talking ? (
+                <div className="mb-2.5 mt-1 flex gap-1" aria-hidden="true">
+                  {def.weights.map((w, i) => (
+                    <span key={i} className="relative h-[3px] overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800" style={{ flex: `${w} 1 0` }}>
+                      <span className="absolute inset-y-0 start-0 rounded-full bg-orange-500" style={{ width: `${beats.fills[i] * 100}%` }} />
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="pointer-events-auto -mx-1 mb-1.5 flex items-center justify-between" onPointerDown={stop}>
+                  <button
+                    onClick={e => { stop(e); setPicker(v => !v); }}
+                    aria-expanded={picker}
+                    className="flex items-center gap-2 rounded-full px-1 py-1 text-sm text-zinc-900 dark:text-zinc-50"
+                  >
+                    <span className="flex gap-[3px]" aria-hidden="true">
+                      {def.weights.map((_, i) => <span key={i} className="h-1 w-1 rounded-full bg-orange-500" />)}
+                    </span>
+                    <span className="font-semibold">{t.shapes[shape].name}</span>
+                    <span dir="ltr" className="font-mono text-[11px] text-zinc-400">{secs(talk.seconds)}</span>
+                    {picker ? <ChevronUp size={14} className="text-zinc-400" /> : <ChevronDown size={14} className="text-zinc-400" />}
+                  </button>
+                  <button
+                    onClick={e => { stop(e); openLesson(); }}
+                    className="flex items-center gap-1 rounded-full px-1 py-1 text-xs font-medium text-orange-600 dark:text-orange-400"
+                  >
+                    <HelpCircle size={13} strokeWidth={2.2} /> {s.how}
+                  </button>
+                </div>
+              )}
+
+              {picker && !talking ? (
+                <div className="pointer-events-auto pb-1" onPointerDown={stop}>
+                  <p className={`${mono} mb-2 text-[10px] uppercase tracking-[0.16em] text-zinc-400`}>{s.pick}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {talk.shapes.map(sh => {
+                      const on = sh === shape;
+                      const best = sh === talk.recommended;
+                      return (
+                        <button
+                          key={sh}
+                          onClick={e => { stop(e); setPicker(false); if (!on) talk.cycleShape(sh); }}
+                          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] ${on
+                            ? 'bg-zinc-900 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-900'
+                            : 'border border-zinc-200 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300'}`}
+                        >
+                          <span className="flex gap-[2px]" aria-hidden="true">
+                            {SHAPES[sh].weights.map((_, i) => <span key={i} className={`h-[3px] w-[3px] rounded-full ${on ? 'bg-orange-400' : 'bg-orange-500'}`} />)}
+                          </span>
+                          {t.shapes[sh].name}
+                          {best && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-label={s.best} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {talk.recommended && (
+                    <p className="mt-2 flex items-center gap-1.5 text-[11px] text-zinc-400"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {s.best}</p>
+                  )}
+                </div>
+              ) : (
+                <ol className="flex flex-col">
+                  {starters.map((st, i) => {
+                    const active = talking && beats.active === i;
+                    const past = talking && i < beats.active;
+                    // While talking, the starters fade with practice: full → active only → beat names.
+                    const showText = !talking || talk.cue === 'full' || (talk.cue === 'small' && active);
+                    return (
+                      <li key={i} className={`flex items-baseline gap-3 py-[5px] transition-colors duration-300 ${active ? '' : talking ? 'opacity-60' : ''}`}>
+                        <span className={`w-3 flex-none font-mono text-[11px] tabular-nums ${past ? 'text-emerald-500' : 'text-orange-500'}`}>
+                          {past ? <Check size={11} strokeWidth={3} className="inline" /> : i + 1}
+                        </span>
+                        <span className={`flex-1 leading-snug transition-all duration-300 ${active
+                          ? 'text-[19px] font-semibold text-zinc-900 dark:text-zinc-50'
+                          : talking ? 'text-sm text-zinc-400 dark:text-zinc-500' : 'text-[15px] text-zinc-700 dark:text-zinc-200'}`}>
+                          {showText ? st : learn.beats[i]}
+                        </span>
+                        {!talking && learn.beats.length > 1 && (
+                          <span className={`${mono} flex-none text-[9.5px] uppercase tracking-wider text-zinc-400 dark:text-zinc-500`}>{learn.beats[i]}</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          )}
+
+          {talk.phase === 'idle' && talk.offerShape && (
+            <button
+              onClick={e => { stop(e); talk.cycleShape(talk.offerShape!); }}
+              className="pointer-events-auto flex items-center gap-1.5 text-sm font-medium text-orange-600 hover:underline underline-offset-4 dark:text-orange-400"
+            >
+              {t.readyFor.replace('{shape}', t.shapes[talk.offerShape].name)}
+              <Arrow size={14} strokeWidth={2.4} />
+            </button>
+          )}
+
+          {showResult && (
+            <ResultCard
+              result={talk.result!}
+              words={entry.words}
+              isPlaying={p.isPlaying}
+              againSeconds={roundSeconds(shape, talk.result!.round + 1)}
+              onAgain={() => talk.again()}
+              onTogglePlay={p.onTogglePlay}
+              coach={p.coach}
+              onCoach={p.onCoach}
+              onAgainFix={p.onAgainFix}
+              onHearBetter={p.onHearBetter}
+              onUpgrade={p.onUpgrade}
+              onFlagCoach={p.onFlagCoach}
+              onShare={entry.daily != null ? p.onShare : undefined}
+              shapeName={t.shapes[shape].name}
+              beats={learn.beats}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Bottom row */}
+      <div className={`absolute inset-x-5 bottom-6 flex items-center justify-between ${p.hideFooter ? 'invisible' : ''}`}>
+        <div className="flex w-20 justify-start">
+          {talking ? (
+            <span dir="ltr" className="flex items-center gap-2 font-mono text-xs tabular-nums text-zinc-700 dark:text-zinc-200">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+              {formatClock(elapsed)}
+            </span>
+          ) : (
+            <span className="flex gap-1.5" aria-label={`${Math.min(talk.dailyCount, 3)} / 3`}>
+              {[0, 1, 2].map(i => (
+                <span key={i} className={`h-1.5 w-1.5 rounded-full border ${i < talk.dailyCount ? 'border-orange-500 bg-orange-500' : 'border-zinc-300 dark:border-zinc-700'}`} />
+              ))}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-1 justify-center text-center">
+          {talking && talk.locked ? (
+            <button
+              onClick={e => { stop(e); p.onDone(); }}
+              className="pointer-events-auto flex items-center gap-2 rounded-full bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-zinc-50 dark:bg-zinc-50 dark:text-zinc-900"
+            >
+              <Square size={12} strokeWidth={3} fill="currentColor" />
+              {t.done}
+            </button>
+          ) : talking ? (
+            <span
+              className="block h-12 w-12 rounded-full border-[1.5px] border-orange-500 bg-orange-500/10 transition-transform duration-75"
+              style={{ transform: `scale(${1 + level * 0.45})` }}
+              aria-hidden="true"
+            />
+          ) : (
+            <AnimatePresence mode="wait">
+              <motion.p
+                key={talk.notice ?? talk.phase}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.25 }}
+                className={`${mono} text-[11px] tracking-wide ${talk.notice ? 'text-orange-600 dark:text-orange-400' : 'text-zinc-400 dark:text-zinc-500'}`}
+              >
+                {talk.notice === 'micBlocked' ? t.micBlocked
+                  : talk.notice === 'holdLonger' ? t.holdLonger
+                  : talk.notice === 'copied' ? t.copied
+                  : talk.phase === 'result' ? s.tapNext
+                  : <>
+                      {t.hold}
+                      {!talk.micReady && <span className="mt-1 block text-zinc-300 dark:text-zinc-600">{t.micFirst}</span>}
+                    </>}
+              </motion.p>
+            </AnimatePresence>
+          )}
+        </div>
+
+        <div className="flex w-20 justify-end">
+          {talking ? (
+            <span
+              className={`flex flex-col items-center gap-0.5 transition-colors ${talk.locked ? 'text-orange-500' : 'text-zinc-400 dark:text-zinc-500'}`}
+              title={t.slideToLock}
+              aria-label={t.slideToLock}
+            >
+              {!talk.locked && <ChevronUp size={16} strokeWidth={2.4} className="animate-bounce" />}
+              <Lock size={16} strokeWidth={2.2} />
+            </span>
+          ) : (
+            <button
+              onClick={e => { stop(e); p.onNext(); }}
+              onPointerDown={stop}
+              className="pointer-events-auto flex items-center gap-1 rounded-full border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:text-zinc-50"
+            >
+              {s.next} <Arrow size={13} strokeWidth={2.4} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {lesson && <LessonSheet key="lesson" shape={lesson} onClose={() => setLesson(null)} />}
+      </AnimatePresence>
+    </div>
+  );
 }
 
 /** Elapsed ms + live voice level while talking, at animation-frame rate. */
@@ -71,272 +435,6 @@ export function useTalkClock(startedAt: number | null, level: () => number) {
     return () => cancelAnimationFrame(raf);
   }, [startedAt]);
   return state;
-}
-
-function stop(e: React.SyntheticEvent) {
-  e.stopPropagation();
-}
-
-export function TalkStage(p: TalkStageProps) {
-  const { lang } = useLanguage();
-  const t = lang.labels.talk;
-  const isRtl = lang.direction === 'rtl';
-  // Monospace labels suit Latin text only; Arabic stays in the regular face.
-  const mono = isRtl ? 'font-sans' : 'font-mono';
-  const lower = lang.code === 'en';
-  const shapeLabels = t.shapes[p.shape];
-  const def = SHAPES[p.shape];
-  const starters = shapeLabels.starters.map(s => fillStarter(s, p.words, lower));
-
-  const { elapsed, level } = useTalkClock(p.phase === 'talking' ? p.startedAt : null, p.level);
-  const beats = beatProgress(def.weights, p.seconds * 1000, elapsed);
-
-  // A light tap on each beat change, where the device supports it.
-  const lastBeatRef = useRef(-1);
-  useEffect(() => {
-    if (p.phase !== 'talking') { lastBeatRef.current = -1; return; }
-    if (lastBeatRef.current !== -1 && beats.active !== lastBeatRef.current) {
-      try { navigator.vibrate?.(12); } catch { /* unsupported */ }
-    }
-    lastBeatRef.current = beats.active;
-  }, [beats.active, p.phase]);
-
-  const talking = p.phase === 'talking';
-  const showResult = p.phase === 'result' && p.result;
-  const secs = (n: number) => `${n}${t.seconds}`;
-  const Arrow = isRtl ? ArrowLeft : ArrowRight;
-
-  const wordSize = talking || showResult
-    ? 'text-[clamp(28px,8vw,40px)]'
-    : p.words.length > 1 ? 'text-[clamp(36px,10vw,60px)]' : 'text-[clamp(44px,13vw,84px)]';
-
-  return (
-    <div dir={lang.direction} className="absolute inset-0 pointer-events-none select-none">
-      <div className="absolute inset-0 flex flex-col items-center justify-center px-6 pb-16">
-        <div className="flex w-full max-w-md flex-col items-center gap-4 text-center">
-
-          {p.prompt && p.promptLabel && (
-            <p className={`${mono} text-[11px] tracking-[0.2em] uppercase text-zinc-400 dark:text-zinc-500`}>{p.promptLabel}</p>
-          )}
-          {p.daily != null && (
-            <p className={`${mono} text-[11px] tracking-[0.2em] uppercase text-zinc-400 dark:text-zinc-500`}>
-              {lang.labels.gym.wordOfDay} <span dir="ltr">#{p.daily}</span>
-            </p>
-          )}
-
-          {/* Round eyebrow (Again rounds) */}
-          {p.round > 1 && p.phase !== 'result' && (
-            <p className={`${mono} text-[11px] tracking-[0.2em] uppercase text-orange-600 dark:text-orange-400`}>
-              {t.round} {p.round} · {secs(p.seconds)}
-            </p>
-          )}
-          {showResult && p.result!.round > 1 && (
-            <p className={`${mono} text-[11px] tracking-[0.2em] uppercase text-orange-600 dark:text-orange-400`}>
-              {t.round} {p.result!.round} · {secs(p.result!.seconds)}
-            </p>
-          )}
-
-          {/* Word(s) */}
-          <AnimatePresence mode="popLayout">
-            <motion.div
-              key={p.wordKey}
-              layout="position"
-              className="flex flex-col items-center"
-              initial={{ opacity: 0, filter: 'blur(16px)', scale: 0.9 }}
-              animate={{ opacity: 1, filter: 'blur(0px)', scale: 1 }}
-              exit={{ opacity: 0, filter: 'blur(16px)', scale: 1.05 }}
-              transition={{ duration: 0.6, ease: EASE }}
-            >
-              {p.prompt ? (
-                <p className={`${talking || showResult ? 'text-[clamp(17px,4.6vw,21px)]' : 'text-[clamp(22px,6vw,30px)]'} max-w-sm font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50 transition-[font-size] duration-500`}>
-                  {p.prompt}
-                </p>
-              ) : p.words.map((w, i) => (
-                <div key={i} className="flex flex-col items-center">
-                  {i > 0 && <span className="my-1 font-mono text-sm text-zinc-400 dark:text-zinc-500">&amp;</span>}
-                  <h1 className={`${wordSize} leading-none font-medium tracking-tight capitalize text-zinc-900 dark:text-zinc-50 transition-[font-size] duration-500`}>
-                    {w}
-                  </h1>
-                </div>
-              ))}
-            </motion.div>
-          </AnimatePresence>
-
-          {/* Idle: first starter + shape pill + next-shape offer */}
-          {p.phase === 'idle' && (
-            <>
-              {p.fixNote && <FixNote text={p.fixNote} label={lang.labels.coach.thisTime} />}
-              {p.cue !== 'dots' && (
-                <p className={p.cue === 'full'
-                  ? 'text-lg text-zinc-500 dark:text-zinc-400'
-                  : 'text-sm text-zinc-400 dark:text-zinc-500'}>
-                  {starters[0]}
-                </p>
-              )}
-              <button
-                onClick={e => { stop(e); p.onCycleShape(); }}
-                className="pointer-events-auto mt-1 flex items-center gap-2 rounded-full border border-dashed border-zinc-300 dark:border-zinc-700 px-3.5 py-1.5 font-mono text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:border-zinc-400 transition-colors"
-                aria-label={`${shapeLabels.name} · ${secs(p.seconds)}`}
-              >
-                <span className="flex gap-[3px]" aria-hidden="true">
-                  {def.weights.map((_, i) => <span key={i} className="h-1 w-1 rounded-full bg-orange-500" />)}
-                </span>
-                <span className={isRtl ? 'font-sans text-xs' : ''}>{shapeLabels.name} · <span dir="ltr">{secs(p.seconds)}</span></span>
-              </button>
-              {p.onLearn && (
-                <button
-                  onClick={e => { stop(e); p.onLearn!(); }}
-                  className="pointer-events-auto -mt-1 flex items-center gap-1 text-xs text-zinc-400 underline-offset-4 hover:text-zinc-800 hover:underline dark:hover:text-zinc-200"
-                >
-                  <HelpCircle size={12} strokeWidth={2.2} /> {lang.labels.studio.how}
-                </button>
-              )}
-              {p.offerShape && (
-                <button
-                  onClick={e => { stop(e); p.onAcceptOffer(); }}
-                  className="pointer-events-auto flex items-center gap-1.5 text-sm font-medium text-orange-600 dark:text-orange-400 hover:underline underline-offset-4"
-                >
-                  {t.readyFor.replace('{shape}', t.shapes[p.offerShape].name)}
-                  <Arrow size={14} strokeWidth={2.4} />
-                </button>
-              )}
-            </>
-          )}
-
-          {/* Talking: beat bar + starters */}
-          {talking && (
-            <div className="flex w-full flex-col items-center gap-4">
-              <div className="flex w-56 gap-1" aria-hidden="true">
-                {def.weights.map((w, i) => (
-                  <span key={i} className="relative h-[3px] overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800" style={{ flex: `${w} 1 0` }}>
-                    <span
-                      className="absolute inset-y-0 start-0 rounded-full bg-orange-500"
-                      style={{ width: `${beats.fills[i] * 100}%` }}
-                    />
-                  </span>
-                ))}
-              </div>
-              {p.cue !== 'dots' && (
-                <AnimatePresence mode="wait">
-                  <motion.p
-                    key={beats.active}
-                    initial={{ opacity: 0, y: 6, filter: 'blur(4px)' }}
-                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                    exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
-                    transition={{ duration: 0.3, ease: EASE }}
-                    className={p.cue === 'full'
-                      ? 'text-[clamp(22px,6vw,30px)] font-semibold leading-tight tracking-tight text-zinc-900 dark:text-zinc-50'
-                      : 'text-base text-zinc-400 dark:text-zinc-500'}
-                  >
-                    {starters[beats.active]}
-                  </motion.p>
-                </AnimatePresence>
-              )}
-              {p.cue === 'full' && starters[beats.active + 1] && (
-                <p className="-mt-2 text-sm text-zinc-400 dark:text-zinc-500">{starters[beats.active + 1]}</p>
-              )}
-              {p.fixNote && <FixNote text={p.fixNote} label={lang.labels.coach.thisTime} />}
-            </div>
-          )}
-
-          {/* Result */}
-          {showResult && (
-            <ResultCard
-              result={p.result!}
-              words={p.words}
-              isPlaying={p.isPlaying}
-              againSeconds={roundSeconds(p.shape, p.result!.round + 1)}
-              onAgain={p.onAgain}
-              onTogglePlay={p.onTogglePlay}
-              coach={p.coach}
-              onCoach={p.onCoach}
-              onAgainFix={p.onAgainFix}
-              onHearBetter={p.onHearBetter}
-              onUpgrade={p.onUpgrade}
-              onFlagCoach={p.onFlagCoach}
-              onShare={p.daily != null ? p.onShare : undefined}
-              shapeName={shapeLabels.name}
-              beats={lang.labels.studio.learn[p.shape].beats}
-            />
-          )}
-        </div>
-      </div>
-
-      {/* Bottom row */}
-      <div className={`absolute bottom-6 inset-x-6 flex items-center justify-between ${p.hideFooter ? 'invisible' : ''}`}>
-        <div className="w-16 flex justify-start">
-          {talking ? (
-            <span dir="ltr" className="flex items-center gap-2 font-mono text-xs tabular-nums text-zinc-700 dark:text-zinc-200">
-              <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-              {formatClock(elapsed)}
-            </span>
-          ) : (
-            <span className="flex gap-1.5" aria-label={`${Math.min(p.dailyCount, 3)} / 3`}>
-              {[0, 1, 2].map(i => (
-                <span
-                  key={i}
-                  className={`h-1.5 w-1.5 rounded-full border ${i < p.dailyCount
-                    ? 'border-orange-500 bg-orange-500'
-                    : 'border-zinc-300 dark:border-zinc-700'}`}
-                />
-              ))}
-            </span>
-          )}
-        </div>
-
-        <div className="flex flex-1 justify-center text-center">
-          {talking && p.locked ? (
-            <button
-              onClick={e => { stop(e); p.onDone(); }}
-              className="pointer-events-auto flex items-center gap-2 rounded-full bg-zinc-900 dark:bg-zinc-50 px-5 py-2.5 text-sm font-semibold text-zinc-50 dark:text-zinc-900"
-            >
-              <Square size={12} strokeWidth={3} fill="currentColor" />
-              {t.done}
-            </button>
-          ) : talking ? (
-            <span
-              className="block h-12 w-12 rounded-full border-[1.5px] border-orange-500 bg-orange-500/10 transition-transform duration-75"
-              style={{ transform: `scale(${1 + level * 0.45})` }}
-              aria-hidden="true"
-            />
-          ) : (
-            <AnimatePresence mode="wait">
-              <motion.p
-                key={p.notice ?? p.phase}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.25 }}
-                className={`${mono} text-[11px] tracking-wide ${p.notice ? 'text-orange-600 dark:text-orange-400' : 'text-zinc-400 dark:text-zinc-500'}`}
-              >
-                {p.notice === 'micBlocked' ? t.micBlocked
-                  : p.notice === 'holdLonger' ? t.holdLonger
-                  : p.notice === 'copied' ? t.copied
-                  : p.phase === 'result' ? (p.nextLabel ?? t.newWord)
-                  : <>
-                      {t.hold}
-                      {!p.micReady && <span className="mt-1 block text-zinc-300 dark:text-zinc-600">{t.micFirst}</span>}
-                    </>}
-              </motion.p>
-            </AnimatePresence>
-          )}
-        </div>
-
-        <div className="w-16 flex justify-end">
-          {talking && (
-            <span
-              className={`flex flex-col items-center gap-0.5 transition-colors ${p.locked ? 'text-orange-500' : 'text-zinc-400 dark:text-zinc-500'}`}
-              title={t.slideToLock}
-              aria-label={t.slideToLock}
-            >
-              {!p.locked && <ChevronUp size={16} strokeWidth={2.4} className="animate-bounce" />}
-              <Lock size={16} strokeWidth={2.2} />
-            </span>
-          )}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function ResultCard({

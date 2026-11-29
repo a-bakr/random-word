@@ -15,9 +15,7 @@ import {
   type ShapeId,
 } from '../lib/talk';
 import { PATHS, promptAt, promptShape, isPathId, type PathId } from '../lib/paths';
-import { createSpeechMeter, wordsPerMinute, pausesPerMinute, type SpeechMeter, type MeterResult } from '../lib/speechMeter';
-import { VOICE_LINES, type VoiceDrillId } from '../lib/gym';
-import { scenesFor, type ConnectSkill } from '../lib/scenes';
+import { createSpeechMeter, wordsPerMinute, pausesPerMinute, type SpeechMeter } from '../lib/speechMeter';
 import { shuffle } from '../lib/utils';
 import { useTalkProgress } from './useTalkProgress';
 import { track } from '../lib/track';
@@ -25,19 +23,11 @@ import { track } from '../lib/track';
 export type TalkPhase = 'idle' | 'talking' | 'result';
 export type TalkNotice = 'holdLonger' | 'micBlocked' | 'copied' | null;
 
-/**
- * What the session draws from: random words, a real-life context's prompt bank, or
- * an exercise (a voice-drill line, a role-play scene) that uses the same hold-to-talk.
- */
-export type TalkContext = 'words' | PathId | 'voice' | 'scene';
-export type Exercise = 'voice' | 'scene';
+/** What Talk draws from: random words, or a real-life context's prompt bank. */
+export type TalkContext = 'words' | PathId;
 
 export function isTalkContext(v: unknown): v is TalkContext {
-  return v === 'words' || v === 'voice' || v === 'scene' || isPathId(v);
-}
-
-export function isExercise(ctx: TalkContext): ctx is Exercise {
-  return ctx === 'voice' || ctx === 'scene';
+  return v === 'words' || isPathId(v);
 }
 
 export interface TalkResult {
@@ -74,9 +64,6 @@ interface Item {
   ref?: { path: PathId; i: number };
   /** Set when this prompt is the path's day prompt (finishing it advances the path). */
   pathDay?: number;
-  /** A voice-drill line, or a scene id. */
-  voice?: { drill: VoiceDrillId; i: number };
-  scene?: { id: string; skill: ConnectSkill };
 }
 
 type History = { list: Item[]; pos: number };
@@ -92,7 +79,7 @@ const HISTORY_MAX = 20;
  * Recording itself (MediaRecorder + transcript) stays in App; App calls `begin`
  * with the mic stream and `finish` with the transcript.
  */
-export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectSkill }) {
+export function useTalk(lang: LanguageConfig) {
   const progress = useTalkProgress();
   const shape = progress.shape;
 
@@ -133,11 +120,6 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
   /** Per-context shuffled prompt order: no repeats until the bank runs out. */
   const queueRef = useRef<Partial<Record<PathId, number[]>>>({});
   const langCacheRef = useRef<Record<string, string[]>>({});
-  /** Exercises: the chosen drill / scene skill (null = today's least-practised skill). */
-  const [drill, setDrill] = useState<VoiceDrillId>('melody');
-  const [sceneSkill, setSceneSkill] = useState<ConnectSkill | null>(null);
-  const exCountRef = useRef<Record<string, number>>({});
-  const lastMeterRef = useRef<MeterResult | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const pick = (s: ShapeId) => {
@@ -166,7 +148,6 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
   /** The framework an item is practised with: the user's pick, else the prompt's best fit. */
   const shapeFor = (ctx: TalkContext, it?: Item | null, p = pins): ShapeId => {
     if (ctx === 'words') return p.words ?? 'line';
-    if (isExercise(ctx)) return shape;
     return p[ctx] ?? (it?.ref ? promptShape(it.ref.path, it.ref.i) : PATHS[ctx].shape);
   };
 
@@ -181,7 +162,7 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
 
   /** Put an item on screen with its framework. */
   const apply = (ctx: TalkContext, it: Item, p = pins) => {
-    const s = isExercise(ctx) ? shape : shapeFor(ctx, it, p);
+    const s = shapeFor(ctx, it, p);
     if (s !== shape) progress.setShape(s);
     const shown = ctx === 'words' ? { ...it, words: fitWords(it.words, s) } : it;
     const h = histRef.current[ctx];
@@ -213,40 +194,6 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
     if (i === current && q.length) { q.push(i); i = q.shift()!; }
     queueRef.current[path] = q;
     return i;
-  };
-
-  /** The next voice line (of `d`) or scene (of `sk`), cycling without repeats in a row. */
-  const nextExercise = (ex: Exercise, d = drill, sk = sceneSkill): Item => {
-    if (ex === 'voice') {
-      const n = (VOICE_LINES[lang.code] ?? VOICE_LINES.en)[d].length;
-      const key = `voice-${d}`;
-      const i = exCountRef.current[key] ?? Math.floor(Math.random() * n);
-      exCountRef.current[key] = (i + 1) % n;
-      return { words: [], voice: { drill: d, i } };
-    }
-    const skill = sk ?? opts.sceneSkill();
-    const list = scenesFor(skill);
-    const key = `scene-${skill}`;
-    const i = exCountRef.current[key] ?? 0;
-    exCountRef.current[key] = (i + 1) % list.length;
-    return { words: [], scene: { id: list[i % list.length].id, skill } };
-  };
-
-  /**
-   * Choose the voice drill or the scene skill; shows a fresh line or scene for it.
-   * `open` also switches to that exercise (from anywhere, e.g. the skill map).
-   */
-  const pickDrill = (d: VoiceDrillId, open = false) => {
-    setDrill(d);
-    track('drill_picked', { drill: d, language: lang.code });
-    if (open) setContextState('voice');
-    if (open || context === 'voice') show('voice', nextExercise('voice', d));
-  };
-  const pickSceneSkill = (sk: ConnectSkill, open = false) => {
-    setSceneSkill(sk);
-    track('scene_skill_picked', { skill: sk, language: lang.code });
-    if (open) setContextState('scene');
-    if (open || context === 'scene') show('scene', nextExercise('scene', drill, sk));
   };
 
   const setNotice = (n: TalkNotice) => {
@@ -283,7 +230,7 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
     }
     setContextState(ctx);
     const showIn = (it: Item) => { pushHistory(ctx, it); apply(ctx, it, p); };
-    if (isPathId(ctx) && day) {
+    if (ctx !== 'words' && day) {
       const h = histRef.current[ctx];
       const cur = h?.list[h.pos];
       if (same && cur?.pathDay === day) return;
@@ -295,7 +242,7 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
     if (same) return;
     const h = histRef.current[ctx];
     if (h && h.pos >= 0) { apply(ctx, h.list[h.pos], p); return; }
-    showIn(ctx === 'words' ? firstWords() : isExercise(ctx) ? nextExercise(ctx) : { words: [], ref: { path: ctx, i: nextIndex(ctx) } });
+    showIn(ctx === 'words' ? firstWords() : { words: [], ref: { path: ctx, i: nextIndex(ctx) } });
   };
 
   /** Show a word on entering Talk mode when nothing is on screen. Never counts against quota. */
@@ -323,10 +270,6 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
       apply(context, h.list[h.pos]);
       return;
     }
-    if (isExercise(context)) {
-      show(context, nextExercise(context));
-      return;
-    }
     if (context === 'words') {
       const s = shapeFor('words');
       const words = pickWords(s);
@@ -349,12 +292,6 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
 
   /** Prompts re-render in the new language by themselves; words get a word in the new language. */
   const onLanguageChange = () => {
-    if (context === 'voice') {
-      // Lines differ per language: keep the drill, take a line from the new language.
-      if (item?.voice) apply('voice', nextExercise('voice', item.voice.drill));
-      delete histRef.current.words;
-      return;
-    }
     if (context !== 'words') { delete histRef.current.words; return; }
     if (!item) return;
     const words = langCacheRef.current[lang.code] ?? pickWords(shape);
@@ -366,7 +303,7 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
   };
 
   /** The framework this item fits best (marked in the picker). */
-  const recommended: ShapeId | null = context !== 'words' && !isExercise(context) && item ? shapeFor(context, item, {}) : null;
+  const recommended: ShapeId | null = context !== 'words' && item ? shapeFor(context, item, {}) : null;
 
   /**
    * Choose a framework (or cycle to the next). It sticks for this context; picking the
@@ -431,7 +368,6 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
       return false;
     }
 
-    lastMeterRef.current = m;
     const pace = wordsPerMinute(m, transcript, lang.syllablesPerWord);
     const wpm = pace?.wpm ?? null;
     const ppm = pausesPerMinute(m);
@@ -470,8 +406,6 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
     setFixSeconds(null);
     lastStatsRef.current = { wpm, pauses: m.longPauses, pausesPerMin: ppm, melody: m.melody };
     setRoundsLog(log => [...log, { durationMs: m.durationMs, pausesPerMin: ppm, melody: m.melody }]);
-    // Exercises judge themselves (voice rules, the scene judge); they are not talks.
-    if (isExercise(context)) return true;
     // A "good" round (at most one long pause) counts toward unlocking the next shape.
     progress.recordRound(shape, m.longPauses <= 1);
     track('talk_finished', {
@@ -512,16 +446,13 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
       : null;
 
   // The item, resolved in the current language.
-  let entry: {
-    words: string[]; key: number; daily?: number; prompt?: string; path?: PathId; pathDay?: number;
-    voice?: Item['voice']; scene?: Item['scene'];
-  } | null = null;
+  let entry: { words: string[]; key: number; daily?: number; prompt?: string; path?: PathId; pathDay?: number } | null = null;
   if (item) {
     if (item.ref) {
       const p = promptAt(item.ref.path, item.ref.i, lang.code);
       entry = { words: [p.topic], key: item.key, prompt: p.q, path: item.ref.path, pathDay: item.pathDay };
     } else {
-      entry = { words: item.words, key: item.key, daily: item.daily, voice: item.voice, scene: item.scene };
+      entry = { words: item.words, key: item.key, daily: item.daily };
     }
   }
 
@@ -555,13 +486,6 @@ export function useTalk(lang: LanguageConfig, opts: { sceneSkill: () => ConnectS
     isLive: () => meterRef.current != null,
     /** The last round's audio (16 kHz WAV) for the AI coach. */
     lastWav: () => wavRef.current,
-    /** The last round's full measurements (voice drills judge from these). */
-    lastMeter: () => lastMeterRef.current,
-    isExercise: isExercise(context),
-    drill,
-    sceneSkill,
-    pickDrill,
-    pickSceneSkill,
     setContext,
     ensureWord,
     newWord,

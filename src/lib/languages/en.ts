@@ -418,7 +418,7 @@ registerLanguage({
     ui: {
       noTranscript: 'No transcript',
     },
-    studio: {
+    guide: {
       words: 'Words',
       how: 'How it works',
       useFor: 'Use it for',
@@ -430,18 +430,7 @@ registerLanguage({
       best: 'best here',
       next: 'Next',
       tapNext: 'tap for the next one',
-      pathDone: 'Path done · keep practising',
       close: 'Close',
-      voice: 'Voice',
-      scenes: 'Scenes',
-      pickDrill: 'Pick a drill',
-      pickSkill: 'Pick a skill',
-      voiceAim: {
-        melody: 'Aim: a lively voice, 3 or more on the melody meter.',
-        pause: 'Aim: a pause of about one second before the underlined word.',
-        land: 'Aim: the last word goes down, like a full stop.',
-      },
-      todaySet: "Today's set",
       learn: {
         line: {
           what: 'One clear sentence. A warm-up for your mouth and mind.',

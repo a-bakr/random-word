@@ -244,8 +244,8 @@ export interface LanguageLabels {
   ui: {
     noTranscript: string;
   };
-  /** The one-screen practice studio and the framework lessons. */
-  studio: {
+  /** The Talk screen's context chips, framework card and framework lessons. */
+  guide: {
     /** Context chip for random words. */
     words: string;
     how: string;
@@ -260,17 +260,7 @@ export interface LanguageLabels {
     next: string;
     /** Bottom hint after a result: tap for the next prompt. */
     tapNext: string;
-    pathDone: string;
     close: string;
-    /** Exercise chips and pickers. */
-    voice: string;
-    scenes: string;
-    pickDrill: string;
-    pickSkill: string;
-    /** What a pass looks like, per voice drill. */
-    voiceAim: Record<VoiceDrillId, string>;
-    /** Label for the daily-set dots (Voice · Talk · Scene). */
-    todaySet: string;
     /** Per framework: what it is, when to use it, short beat names, one tip per beat, an example. */
     learn: Record<ShapeId, { what: string; when: string; beats: string[]; steps: string[]; example: { topic: string; lines: string[] } }>;
   };

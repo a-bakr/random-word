@@ -39,7 +39,6 @@ export function TodayScreen({
   dailyNumber,
   onDailyWord,
   onPath,
-  variant = 'page',
 }: {
   gym: Gym;
   recordings: Recording[];
@@ -50,10 +49,7 @@ export function TodayScreen({
   dailyNumber: number;
   onDailyWord: () => void;
   onPath: (id: PathId) => void;
-  /** 'sheet': inside Studio, which already has the word of the day and the paths. */
-  variant?: 'page' | 'sheet';
 }) {
-  const sheet = variant === 'sheet';
   const { lang } = useLanguage();
   const p = lang.labels.practice;
   const g = lang.labels.gym;
@@ -102,8 +98,8 @@ export function TodayScreen({
   };
 
   return (
-    <div dir={lang.direction} className={sheet ? '' : 'absolute inset-0 overflow-y-auto bg-zinc-50 dark:bg-zinc-950'} onClick={e => e.stopPropagation()}>
-      <div className={`mx-auto flex w-full max-w-lg flex-col px-8 ${sheet ? 'pb-6 pt-3' : 'pb-24 pt-24'}`}>
+    <div dir={lang.direction} className="absolute inset-0 overflow-y-auto bg-zinc-50 dark:bg-zinc-950" onClick={e => e.stopPropagation()}>
+      <div className="mx-auto flex w-full max-w-lg flex-col px-8 pb-24 pt-24">
 
         {/* Header: day + streak */}
         <div className="mb-6 flex items-end justify-between">
@@ -150,16 +146,15 @@ export function TodayScreen({
         )}
 
         {/* Word of the day */}
-        {!sheet && <button onClick={onDailyWord} className="mb-4 flex items-center justify-between rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 text-start dark:border-zinc-800 dark:bg-zinc-900">
+        <button onClick={onDailyWord} className="mb-4 flex items-center justify-between rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 text-start dark:border-zinc-800 dark:bg-zinc-900">
           <span className="flex flex-col gap-0.5">
             <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-400">{g.wordOfDay} <span dir="ltr">#{dailyNumber}</span></span>
             <span className="text-xl font-medium capitalize text-zinc-900 dark:text-zinc-50">{dailyWord}</span>
           </span>
           <span className="flex items-center gap-1 text-sm font-medium text-orange-600 dark:text-orange-400">{g.talkAboutIt} <Next size={14} /></span>
-        </button>}
+        </button>
 
         {/* Paths */}
-        {!sheet && <>
         <p className="mb-2 mt-4 font-mono text-xs uppercase tracking-[0.16em] text-zinc-400 dark:text-zinc-600">{g.paths}</p>
         {gym.path ? (
           <div className="mb-8 flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
@@ -196,8 +191,6 @@ export function TodayScreen({
             ))}
           </div>
         )}
-
-        </>}
 
         {/* Mission */}
         <div className="mb-8 flex flex-col gap-2 rounded-2xl border border-dashed border-zinc-300 px-4 py-3.5 dark:border-zinc-700">

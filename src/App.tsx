@@ -18,7 +18,7 @@ import { useRecordings } from './hooks/useRecordings';
 import { twisters as englishTwisters, type Twister } from './lib/twisters';
 import { playTwister, stopTwister, subscribeTwisterPlaying } from './lib/twisterAudio';
 import { getAudioContext } from './lib/sounds';
-import { useTalk, isTalkContext, isExercise, type TalkContext } from './hooks/useTalk';
+import { useTalk, isTalkContext, type TalkContext } from './hooks/useTalk';
 import { useCoach } from './hooks/useCoach';
 import { playModelAnswer, stopModelAnswer } from './lib/ai';
 import { fillStarter } from './lib/talk';
@@ -27,9 +27,6 @@ import { TopBar, type AppMode } from './components/TopBar';
 import { WordItem } from './components/WordItem';
 import { TwisterItem } from './components/TwisterItem';
 import { TalkStage } from './components/TalkStage';
-import { StudioStage } from './components/StudioStage';
-import { LessonSheet } from './components/LessonSheet';
-import { Sheet } from './components/Sheet';
 import { RecordingArea } from './components/RecordingArea';
 import { TranscriptOverlay } from './components/TranscriptOverlay';
 import { TranscriptCard } from './components/TranscriptCard';
@@ -44,7 +41,6 @@ import { IntroPanel } from './components/IntroPanel';
 import { useGym } from './hooks/useGym';
 import { SHAPE_SKILL, dailyNumber, dailySeed, dayKey, type SkillId } from './lib/gym';
 import { PATHS, PATH_DAYS, type PathId } from './lib/paths';
-import type { ShapeId } from './lib/talk';
 import type { ConnectSkill } from './lib/scenes';
 import { PaywallScreen } from './components/PaywallScreen';
 import { LoginScreen } from './components/LoginScreen';
@@ -60,22 +56,14 @@ export default function App() {
   const [timerEnabled, setTimerEnabled] = useLocalStorageBool('timerEnabled', true);
   const [isTwisterMode, setIsTwisterMode] = useLocalStorageBool('twisterMode', false);
   const [isTalkMode, setIsTalkMode] = useLocalStorageBool('talkMode', false);
-  // Studio: the one-screen practice page (contexts, frameworks, lessons, talk, coach).
-  const [isStudioMode, setIsStudioMode] = useLocalStorageBool('studioMode', false);
-  const [studioContext, setStudioContext] = useLocalStorageStr('studioContext', '');
+  // Talk remembers what you were practising: Words or a real-life context.
+  const [talkContext, setTalkContext] = useLocalStorageStr('talkContext', '');
   const [dailyShown, setDailyShown] = useLocalStorageStr('dailyShown', '');
-  // The framework lesson open over Talk (old Talk screen; Studio keeps its own).
-  const [lessonShape, setLessonShape] = useState<ShapeId | null>(null);
-  // Studio's progress sheet (today's set, mission, skill map, then and now).
-  const [progressOpen, setProgressOpen] = useState(false);
   const [centeredWord, setCenteredWord] = useLocalStorageBool('centeredWord', false);
   const [lastTwisterId, setLastTwisterId] = useLocalStorageStr('lastTwisterId', '');
   const [lastWordText, setLastWordText] = useLocalStorageStr('lastWordText', '');
   const [twisterOrder, setTwisterOrder] = useState<string[]>([]);
-  const contentMode: 'words' | 'twisters' | 'talk' | 'studio' =
-    isStudioMode ? 'studio' : isTalkMode ? 'talk' : isTwisterMode ? 'twisters' : 'words';
-  /** Talk and Studio share the talk engine and its gestures. */
-  const talkLike = contentMode === 'talk' || contentMode === 'studio';
+  const contentMode: 'words' | 'twisters' | 'talk' = isTalkMode ? 'talk' : isTwisterMode ? 'twisters' : 'words';
 
   const [isDark, setIsDark] = useState(false);
   const [hasClicked, setHasClicked] = useState(false);
@@ -108,14 +96,8 @@ export default function App() {
   const closePaywall = () => setPanel(paywallFrom === 'settings' ? 'settings' : null);
 
   const activeTwisters = lang.twisters ?? englishTwisters;
-  // Studio scenes default to today's least-practised open Connect skill (from the gym,
-  // which itself reads Talk progress, hence the ref).
-  const sceneSkillRef = useRef<ConnectSkill>('listen');
-  const talk = useTalk(lang, { sceneSkill: () => sceneSkillRef.current });
+  const talk = useTalk(lang);
   const gym = useGym(talk.good, talk.dailyCount > 0);
-  sceneSkillRef.current = gym.sceneSkill;
-  /** The last talk context chosen in Studio (for the Talk dot of today's set). */
-  const lastTalkCtxRef = useRef<TalkContext | null>(null);
   const coach = useCoach();
   // The coach's fix, shown during an "Again · fix it" round.
   const [fixNote, setFixNote] = useState<string | null>(null);
@@ -215,7 +197,7 @@ export default function App() {
     if (!talk.entry || !talk.result) return;
     const shapeLabels = lang.labels.talk.shapes[talk.shape];
     const starters = shapeLabels.starters.map(st => fillStarter(st, talk.entry.words, lang.code === 'en'));
-    const beats = lang.labels.studio.learn[talk.shape].beats;
+    const beats = lang.labels.guide.learn[talk.shape].beats;
     track('coach_requested', { shape: talk.shape, round: talk.result.round, context: talk.context, language: lang.code });
     void coach.run(talk.lastWav(), {
       lang: lang.code,
@@ -240,11 +222,9 @@ export default function App() {
     void playModelAnswer(coach.state.data.better_version, lang.code);
   };
 
-  // Talk mode always opens on a word (the last one shown, or a fresh one); Studio opens
-  // on the context it was left in.
+  // Talk opens on the context it was left in (Words the first time).
   useEffect(() => {
-    if (contentMode === 'talk') talk.ensureWord();
-    if (contentMode === 'studio') openContext(isTalkContext(studioContext) ? studioContext : gym.path?.id ?? 'smalltalk');
+    if (contentMode === 'talk') openContext(isTalkContext(talkContext) ? talkContext : 'words');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentMode]);
 
@@ -322,7 +302,7 @@ export default function App() {
       langTwisterCacheRef.current[lang.code] = next.id;
       setLastTwisterId(next.id);
       setTwister({ entry: next, key: Date.now() });
-    } else if (talkLike) {
+    } else if (contentMode === 'talk') {
       talk.onLanguageChange();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -335,11 +315,10 @@ export default function App() {
       track('hint_dismissed');
     }
 
-    if (talkLike) {
+    if (contentMode === 'talk') {
       if (talk.phase === 'talking') return;
-      // Re-showing a word from history is free; only a brand-new word counts. Voice lines
-      // and scenes are never counted (scenes have their own AI cap).
-      if (!talk.canStepForward && !talk.isExercise && !entitlement.tryConsume('talks')) { openPaywall('app'); return; }
+      // Re-showing a word or prompt from history is free; only brand-new content counts.
+      if (!talk.canStepForward && !entitlement.tryConsume('talks')) { openPaywall('app'); return; }
       if (isSoundEnabled) playPopSound();
       if (!talk.canStepForward) countersRef.current.words++;
       talk.newWord();
@@ -424,7 +403,7 @@ export default function App() {
 
   const doGoBack = () => {
     if (panel !== null) return;
-    if (talkLike) {
+    if (contentMode === 'talk') {
       if (talk.phase === 'talking') return;
       if (talk.goBack() && isSoundEnabled) playPopSound();
       return;
@@ -458,7 +437,7 @@ export default function App() {
 
   const handleScreenClick = (e: React.MouseEvent) => {
     if (holdFiredRef.current) { holdFiredRef.current = false; return; }
-    if (talkLike) {
+    if (contentMode === 'talk') {
       // While a locked talk runs, stray taps do nothing; Done ends it.
       if (talk.phase !== 'talking') doGenerate();
     } else if (contentMode === 'words') {
@@ -527,15 +506,14 @@ export default function App() {
   const handleMenuSelect = (id: string) => {
     // Leaving a live talk (or any recording) ends it first.
     if (isRecordingRef.current && id !== contentMode) void doStopRecording();
-    if (id === 'words')         { setPanel(null); stopTwister(); setIsTwisterMode(false); setIsTalkMode(false); setIsStudioMode(false); }
-    else if (id === 'twisters') { setPanel(null); setIsTwisterMode(true); setIsTalkMode(false); setIsStudioMode(false); }
-    else if (id === 'talk')     { setPanel(null); stopTwister(); setIsTalkMode(true); setIsTwisterMode(false); setIsStudioMode(false); if (contentMode !== 'talk') talk.setContext('words'); }
-    else if (id === 'studio')   { setPanel(null); stopTwister(); setIsStudioMode(true); }
+    if (id === 'words')         { setPanel(null); stopTwister(); setIsTwisterMode(false); setIsTalkMode(false); }
+    else if (id === 'twisters') { setPanel(null); setIsTwisterMode(true); setIsTalkMode(false); }
+    else if (id === 'talk')     { setPanel(null); stopTwister(); setIsTalkMode(true); setIsTwisterMode(false); }
     else if (id === 'practice') setPanel(p => p === 'practice' ? null : 'practice');
     else if (id === 'settings') setPanel(p => p === 'settings' ? null : 'settings');
     else if (id === 'about')    setPanel(p => p === 'about' ? null : 'about');
 
-    if ((id === 'words' || id === 'twisters' || id === 'talk' || id === 'studio') && id !== contentMode) {
+    if ((id === 'words' || id === 'twisters' || id === 'talk') && id !== contentMode) {
       track('mode_changed', { mode: id, from: contentMode, language: lang.code });
       countersRef.current.mode_toggles++;
     }
@@ -560,14 +538,22 @@ export default function App() {
     setHasClicked(true);
   };
 
+  /** Open the Talk screen where it was left (the remembered context). */
+  const showTalk = () => {
+    setPanel(null);
+    stopTwister();
+    setIsTalkMode(true);
+    setIsTwisterMode(false);
+  };
+
   /** Open the Talk screen on Words (optionally on a shape that trains `shapeFor`). */
   const goTalk = (shapeFor?: 'answer' | 'story') => {
     setPanel(null);
     stopTwister();
     setIsTalkMode(true);
     setIsTwisterMode(false);
-    setIsStudioMode(false);
     const pin = shapeFor && SHAPE_SKILL[talk.wordsShape] !== shapeFor ? (shapeFor === 'story' ? 'story' : 'point') : undefined;
+    setTalkContext('words');
     talk.setContext('words', null, pin);
   };
 
@@ -606,8 +592,6 @@ export default function App() {
    * from the same context. A finished path stays open for practice.
    */
   const openContext = (ctx: TalkContext) => {
-    if (isExercise(ctx)) { talk.setContext(ctx); return; }
-    lastTalkCtxRef.current = ctx;
     if (ctx === 'words') {
       // Words opens on the shared word of the day once a day.
       if (dailyShown !== dayKey()) { setDailyShown(dayKey()); talk.showDaily(dailyWord, daily); }
@@ -619,37 +603,12 @@ export default function App() {
     talk.setContext(ctx, st.completed || st.doneToday ? null : st.day);
   };
 
-  /** Studio → a context chip. */
+  /** Pick a context (a chip on the Talk screen, or a path from Today) and remember it. */
   const chooseContext = (ctx: TalkContext) => {
     if (talk.phase === 'talking') return;
-    setStudioContext(ctx);
-    track('studio_context', { context: ctx, language: lang.code });
+    setTalkContext(ctx);
+    track('talk_context', { context: ctx, language: lang.code });
     openContext(ctx);
-  };
-
-  /** Studio progress sheet → a skill from the map. */
-  const studioSkill = (skill: SkillId) => {
-    setProgressOpen(false);
-    track('skill_opened', { skill, screen: 'studio', language: lang.code });
-    if (skill === 'sounds') { handleMenuSelect('twisters'); return; }
-    if (skill === 'voice') { chooseContext('voice'); return; }
-    if (skill === 'answer' || skill === 'story') {
-      setStudioContext('words');
-      lastTalkCtxRef.current = 'words';
-      const pin = SHAPE_SKILL[talk.wordsShape] !== skill ? (skill === 'story' ? 'story' : 'point') : undefined;
-      talk.setContext('words', null, pin);
-      return;
-    }
-    setStudioContext('scene');
-    talk.pickSceneSkill(skill, true);
-  };
-
-  /** Studio → a move of today's set. */
-  const openMove = (move: 'voice' | 'talk' | 'scene') => {
-    setProgressOpen(false);
-    if (move !== 'talk') { chooseContext(move); return; }
-    if (!isExercise(talk.context)) return;
-    chooseContext(lastTalkCtxRef.current ?? (isTalkContext(studioContext) && !isExercise(studioContext) ? studioContext : gym.path?.id ?? 'words'));
   };
 
   /** Today → a path: open today's path prompt in Talk. */
@@ -658,8 +617,7 @@ export default function App() {
     stopTwister();
     setIsTalkMode(true);
     setIsTwisterMode(false);
-    setIsStudioMode(false);
-    openContext(id);
+    chooseContext(id);
   };
 
   /** Today → one move of the daily set. On a path, Talk and Scene follow the path. */
@@ -668,7 +626,7 @@ export default function App() {
     if (move === 'voice') setPanel('voice');
     else if (move === 'talk') {
       if (gym.path && !gym.path.doneToday) openPath(gym.path.id);
-      else goTalk();
+      else showTalk();
     } else {
       const pathScene = gym.path ? PATHS[gym.path.id].scene : null;
       setSceneSkill(pathScene && gym.isUnlocked(pathScene) ? pathScene : gym.sceneSkill);
@@ -681,12 +639,6 @@ export default function App() {
     if (talk.result && talk.entry?.pathDay && talk.entry.path && talk.result.round === 1) gym.completePathDay(talk.entry.path);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [talk.result?.round, talk.result?.durationMs]);
-
-  const promptLabel = talk.entry?.path
-    ? lang.labels.gym.pathNames[talk.entry.path] + (talk.entry.pathDay
-      ? ` · ${lang.labels.gym.dayOf.replace('{d}', String(talk.entry.pathDay)).replace('{n}', String(PATH_DAYS))}`
-      : '')
-    : undefined;
 
   /** Today → practise one skill from the map. */
   const practiseSkill = (skill: SkillId) => {
@@ -718,19 +670,18 @@ export default function App() {
       setIsTwisterMode(false); setIsTalkMode(false); stopTwister();
       seedPreviewWord();
     }
-    setIsStudioMode(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [twister, twisterOrder, activeTwisters, words.length, isDark, lang]);
 
   const finishOnboarding = () => {
-    setIsTwisterMode(false); setIsTalkMode(false); setIsStudioMode(false); stopTwister();
+    setIsTwisterMode(false); setIsTalkMode(false); stopTwister();
     seedPreviewWord();
     setOnboarded(true);
   };
 
   const doStartRecording = async (): Promise<boolean> => {
     if (isRecordingRef.current) return false;
-    const forTalk = talkLike;
+    const forTalk = contentMode === 'talk';
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -818,7 +769,7 @@ export default function App() {
     if (isRecordingRef.current) return;
     // Wake the shared AudioContext inside the gesture (iOS needs this) so the
     // talk meter can read the mic once recording starts.
-    if (talkLike) { try { getAudioContext(); } catch { /* no audio */ } }
+    if (contentMode === 'talk') { try { getAudioContext(); } catch { /* no audio */ } }
     pullStartYRef.current = e.clientY;
     swipeStartXRef.current = e.clientX;
     swipeDirRef.current = null;
@@ -840,7 +791,7 @@ export default function App() {
 
     // Talk: slide up while holding to lock the round, like a voice note.
     if (
-      talkLike && holdFiredRef.current && isRecordingRef.current &&
+      contentMode === 'talk' && holdFiredRef.current && isRecordingRef.current &&
       !talkLockedRef.current && deltaY < -70
     ) {
       talkLockedRef.current = true;
@@ -873,7 +824,7 @@ export default function App() {
     if (heldToTalk && isRecordingRef.current && !talkLockedRef.current) { await doStopRecording(); }
 
     // A hold in Talk mode is never also a swipe.
-    if (talkLike && heldToTalk) {
+    if (contentMode === 'talk' && heldToTalk) {
       swipeDirRef.current = null;
       return;
     }
@@ -933,9 +884,9 @@ export default function App() {
         </defs>
       </svg>
 
-      <TopBar mode={mode} onMenuSelect={handleMenuSelect} dimmed={panel === null && talkLike && talk.phase === 'talking'} />
+      <TopBar mode={mode} onMenuSelect={handleMenuSelect} dimmed={panel === null && contentMode === 'talk' && talk.phase === 'talking'} />
 
-      {panel === null && !talkLike && <div
+      {panel === null && contentMode !== 'talk' && <div
         data-onb="pace"
         className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2"
         onClick={e => e.stopPropagation()}
@@ -975,52 +926,8 @@ export default function App() {
 
       {panel === null && contentMode === 'talk' && talk.entry && (
         <TalkStage
-          words={talk.entry.words}
-          wordKey={talk.entry.key}
-          shape={talk.shape}
-          cue={talk.cue}
-          phase={talk.phase}
-          round={talk.round}
-          seconds={talk.seconds}
-          startedAt={talk.startedAt}
-          locked={talk.locked}
-          level={talk.level}
-          result={talk.result}
-          dailyCount={talk.dailyCount}
-          offerShape={talk.offerShape}
-          notice={talk.notice}
-          micReady={talk.micReady}
-          isPlaying={talk.result?.recordingId != null && rec.playingId === talk.result.recordingId}
-          onCycleShape={() => talk.cycleShape()}
-          onAcceptOffer={() => talk.offerShape && talk.cycleShape(talk.offerShape)}
-          onAgain={() => talk.again()}
-          onTogglePlay={toggleTalkPlayback}
-          onDone={() => { void doStopRecording(); }}
-          hideFooter={!onboarded}
-          coach={coach.state}
-          onCoach={runCoach}
-          onAgainFix={againWithFix}
-          onHearBetter={hearBetter}
-          onUpgrade={() => openPaywall('app')}
-          onFlagCoach={() => track('coach_flagged', { language: lang.code })}
-          fixNote={talk.fixing ? fixNote : null}
-          daily={talk.entry.daily}
-          onShare={() => { void shareResult(); }}
-          prompt={talk.entry.prompt}
-          promptLabel={promptLabel}
-          onLearn={() => { setLessonShape(talk.shape); track('lesson_opened', { shape: talk.shape, auto: false, screen: 'talk', language: lang.code }); }}
-          nextLabel={talk.context !== 'words' ? lang.labels.studio.tapNext : undefined}
-        />
-      )}
-      {panel === null && contentMode === 'talk' && lessonShape && (
-        <LessonSheet shape={lessonShape} onClose={() => setLessonShape(null)} />
-      )}
-
-      {panel === null && contentMode === 'studio' && talk.entry && (
-        <StudioStage
           talk={talk}
-          gym={gym}
-          onProgress={() => { setProgressOpen(true); track('progress_opened', { language: lang.code }); }}
+          pathStatus={gym.pathStatus}
           onContext={chooseContext}
           onNext={() => doGenerate()}
           isPlaying={talk.result?.recordingId != null && rec.playingId === talk.result.recordingId}
@@ -1038,9 +945,9 @@ export default function App() {
         />
       )}
 
-      {!talkLike && <TranscriptOverlay text={voice.transcript} onDismiss={voice.clearTranscript} />}
+      {contentMode !== 'talk' && <TranscriptOverlay text={voice.transcript} onDismiss={voice.clearTranscript} />}
 
-      {panel === null && !talkLike && <RecordingArea
+      {panel === null && contentMode !== 'talk' && <RecordingArea
         recordings={rec.recordings}
         isRecording={isRecording}
         playingId={rec.playingId}
@@ -1053,13 +960,13 @@ export default function App() {
 
       <TranscriptCard recording={rec.selectedRecording} onClose={rec.clearSelection} />
 
-      {panel === null && !talkLike && <HintOverlay
+      {panel === null && contentMode !== 'talk' && <HintOverlay
         visible={(contentMode === 'words' && words.length === 0) || (contentMode === 'twisters' && twister === null)}
         fontSize={fontSize}
         isDark={isDark}
       />}
 
-      {panel === null && !talkLike && <TimerBar
+      {panel === null && contentMode !== 'talk' && <TimerBar
         timerEnabled={timerEnabled}
         toggleTimerEnabled={toggleTimerEnabled}
         timerKey={timerKey}
@@ -1119,26 +1026,7 @@ export default function App() {
       {panel === 'scene' && (
         <ScenePanel key={sceneSkill} gym={gym} skill={sceneSkill} onBack={() => setPanel('practice')} onUpgrade={() => openPaywall('app')} />
       )}
-      {panel === 'intro' && <IntroPanel gym={gym} onBack={() => setPanel(contentMode === 'studio' ? null : 'practice')} />}
-
-      <AnimatePresence>
-        {panel === null && contentMode === 'studio' && progressOpen && (
-          <Sheet key="progress" label={lang.labels.practice.title} onClose={() => setProgressOpen(false)}>
-            <TodayScreen
-              variant="sheet"
-              gym={gym}
-              recordings={rec.recordings}
-              onStart={openMove}
-              onSkill={studioSkill}
-              onIntro={() => { setProgressOpen(false); setPanel('intro'); }}
-              dailyWord={dailyWord}
-              dailyNumber={daily}
-              onDailyWord={() => { setProgressOpen(false); chooseContext('words'); }}
-              onPath={id => { setProgressOpen(false); chooseContext(id); }}
-            />
-          </Sheet>
-        )}
-      </AnimatePresence>
+      {panel === 'intro' && <IntroPanel gym={gym} onBack={() => setPanel('practice')} />}
 
       <AnimatePresence>
         {panel === 'paywall' && (
