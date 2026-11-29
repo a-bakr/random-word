@@ -18,7 +18,7 @@ import { useRecordings } from './hooks/useRecordings';
 import { twisters as englishTwisters, type Twister } from './lib/twisters';
 import { playTwister, stopTwister, subscribeTwisterPlaying } from './lib/twisterAudio';
 import { getAudioContext } from './lib/sounds';
-import { useTalk, isTalkContext, type TalkContext } from './hooks/useTalk';
+import { useTalk, isTalkContext, isExercise, type TalkContext } from './hooks/useTalk';
 import { useCoach } from './hooks/useCoach';
 import { playModelAnswer, stopModelAnswer } from './lib/ai';
 import { fillStarter } from './lib/talk';
@@ -29,6 +29,7 @@ import { TwisterItem } from './components/TwisterItem';
 import { TalkStage } from './components/TalkStage';
 import { StudioStage } from './components/StudioStage';
 import { LessonSheet } from './components/LessonSheet';
+import { Sheet } from './components/Sheet';
 import { RecordingArea } from './components/RecordingArea';
 import { TranscriptOverlay } from './components/TranscriptOverlay';
 import { TranscriptCard } from './components/TranscriptCard';
@@ -65,6 +66,8 @@ export default function App() {
   const [dailyShown, setDailyShown] = useLocalStorageStr('dailyShown', '');
   // The framework lesson open over Talk (old Talk screen; Studio keeps its own).
   const [lessonShape, setLessonShape] = useState<ShapeId | null>(null);
+  // Studio's progress sheet (today's set, mission, skill map, then and now).
+  const [progressOpen, setProgressOpen] = useState(false);
   const [centeredWord, setCenteredWord] = useLocalStorageBool('centeredWord', false);
   const [lastTwisterId, setLastTwisterId] = useLocalStorageStr('lastTwisterId', '');
   const [lastWordText, setLastWordText] = useLocalStorageStr('lastWordText', '');
@@ -105,8 +108,14 @@ export default function App() {
   const closePaywall = () => setPanel(paywallFrom === 'settings' ? 'settings' : null);
 
   const activeTwisters = lang.twisters ?? englishTwisters;
-  const talk = useTalk(lang);
+  // Studio scenes default to today's least-practised open Connect skill (from the gym,
+  // which itself reads Talk progress, hence the ref).
+  const sceneSkillRef = useRef<ConnectSkill>('listen');
+  const talk = useTalk(lang, { sceneSkill: () => sceneSkillRef.current });
   const gym = useGym(talk.good, talk.dailyCount > 0);
+  sceneSkillRef.current = gym.sceneSkill;
+  /** The last talk context chosen in Studio (for the Talk dot of today's set). */
+  const lastTalkCtxRef = useRef<TalkContext | null>(null);
   const coach = useCoach();
   // The coach's fix, shown during an "Again · fix it" round.
   const [fixNote, setFixNote] = useState<string | null>(null);
@@ -328,8 +337,9 @@ export default function App() {
 
     if (talkLike) {
       if (talk.phase === 'talking') return;
-      // Re-showing a word from history is free; only a brand-new word counts.
-      if (!talk.canStepForward && !entitlement.tryConsume('talks')) { openPaywall('app'); return; }
+      // Re-showing a word from history is free; only a brand-new word counts. Voice lines
+      // and scenes are never counted (scenes have their own AI cap).
+      if (!talk.canStepForward && !talk.isExercise && !entitlement.tryConsume('talks')) { openPaywall('app'); return; }
       if (isSoundEnabled) playPopSound();
       if (!talk.canStepForward) countersRef.current.words++;
       talk.newWord();
@@ -596,6 +606,8 @@ export default function App() {
    * from the same context. A finished path stays open for practice.
    */
   const openContext = (ctx: TalkContext) => {
+    if (isExercise(ctx)) { talk.setContext(ctx); return; }
+    lastTalkCtxRef.current = ctx;
     if (ctx === 'words') {
       // Words opens on the shared word of the day once a day.
       if (dailyShown !== dayKey()) { setDailyShown(dayKey()); talk.showDaily(dailyWord, daily); }
@@ -613,6 +625,31 @@ export default function App() {
     setStudioContext(ctx);
     track('studio_context', { context: ctx, language: lang.code });
     openContext(ctx);
+  };
+
+  /** Studio progress sheet → a skill from the map. */
+  const studioSkill = (skill: SkillId) => {
+    setProgressOpen(false);
+    track('skill_opened', { skill, screen: 'studio', language: lang.code });
+    if (skill === 'sounds') { handleMenuSelect('twisters'); return; }
+    if (skill === 'voice') { chooseContext('voice'); return; }
+    if (skill === 'answer' || skill === 'story') {
+      setStudioContext('words');
+      lastTalkCtxRef.current = 'words';
+      const pin = SHAPE_SKILL[talk.wordsShape] !== skill ? (skill === 'story' ? 'story' : 'point') : undefined;
+      talk.setContext('words', null, pin);
+      return;
+    }
+    setStudioContext('scene');
+    talk.pickSceneSkill(skill, true);
+  };
+
+  /** Studio → a move of today's set. */
+  const openMove = (move: 'voice' | 'talk' | 'scene') => {
+    setProgressOpen(false);
+    if (move !== 'talk') { chooseContext(move); return; }
+    if (!isExercise(talk.context)) return;
+    chooseContext(lastTalkCtxRef.current ?? (isTalkContext(studioContext) && !isExercise(studioContext) ? studioContext : gym.path?.id ?? 'words'));
   };
 
   /** Today → a path: open today's path prompt in Talk. */
@@ -796,6 +833,8 @@ export default function App() {
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (panel !== null) return;
+    // Only a pressed pointer can swipe or lock (a mouse hovering must not arm a swipe).
+    if (!pointerDownRef.current) return;
     const deltaX = e.clientX - swipeStartXRef.current;
     const deltaY = e.clientY - pullStartYRef.current;
 
@@ -980,7 +1019,8 @@ export default function App() {
       {panel === null && contentMode === 'studio' && talk.entry && (
         <StudioStage
           talk={talk}
-          pathStatus={gym.pathStatus}
+          gym={gym}
+          onProgress={() => { setProgressOpen(true); track('progress_opened', { language: lang.code }); }}
           onContext={chooseContext}
           onNext={() => doGenerate()}
           isPlaying={talk.result?.recordingId != null && rec.playingId === talk.result.recordingId}
@@ -1079,7 +1119,26 @@ export default function App() {
       {panel === 'scene' && (
         <ScenePanel key={sceneSkill} gym={gym} skill={sceneSkill} onBack={() => setPanel('practice')} onUpgrade={() => openPaywall('app')} />
       )}
-      {panel === 'intro' && <IntroPanel gym={gym} onBack={() => setPanel('practice')} />}
+      {panel === 'intro' && <IntroPanel gym={gym} onBack={() => setPanel(contentMode === 'studio' ? null : 'practice')} />}
+
+      <AnimatePresence>
+        {panel === null && contentMode === 'studio' && progressOpen && (
+          <Sheet key="progress" label={lang.labels.practice.title} onClose={() => setProgressOpen(false)}>
+            <TodayScreen
+              variant="sheet"
+              gym={gym}
+              recordings={rec.recordings}
+              onStart={openMove}
+              onSkill={studioSkill}
+              onIntro={() => { setProgressOpen(false); setPanel('intro'); }}
+              dailyWord={dailyWord}
+              dailyNumber={daily}
+              onDailyWord={() => { setProgressOpen(false); chooseContext('words'); }}
+              onPath={id => { setProgressOpen(false); chooseContext(id); }}
+            />
+          </Sheet>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {panel === 'paywall' && (

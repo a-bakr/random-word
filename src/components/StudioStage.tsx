@@ -5,17 +5,19 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, HelpCircle, Lock, Square } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { SHAPES, beatProgress, fillStarter, formatClock, roundSeconds, type ShapeId } from '../lib/talk';
-import { PATH_DAYS, PATH_IDS, type PathId } from '../lib/paths';
-import type { Talk, TalkContext } from '../hooks/useTalk';
+import { PATH_DAYS, PATH_IDS, isPathId } from '../lib/paths';
+import { isExercise, type Talk, type TalkContext } from '../hooks/useTalk';
 import type { CoachState } from '../hooks/useCoach';
 import type { Gym } from '../hooks/useGym';
 import { ResultCard, FixNote, useTalkClock } from './TalkStage';
 import { LessonSheet } from './LessonSheet';
+import { SceneCard, ScenePrompt, SceneResult, VoiceCard, VoicePrompt, VoiceResult } from './StudioExercise';
 import { track } from '../lib/track';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 const SEEN_KEY = 'learnSeen';
-const CONTEXTS: TalkContext[] = ['words', ...PATH_IDS];
+const CONTEXTS: TalkContext[] = ['words', ...PATH_IDS, 'voice', 'scene'];
+const MOVES = ['voice', 'talk', 'scene'] as const;
 
 function stop(e: React.SyntheticEvent) {
   e.stopPropagation();
@@ -27,8 +29,10 @@ function readSeen(): ShapeId[] {
 
 export interface StudioStageProps {
   talk: Talk;
-  pathStatus: Gym['pathStatus'];
+  gym: Gym;
   onContext: (ctx: TalkContext) => void;
+  /** Open today's progress (the set, mission, skills, then and now). */
+  onProgress: () => void;
   onNext: () => void;
   isPlaying: boolean;
   onTogglePlay: () => void;
@@ -73,10 +77,12 @@ export function StudioStage(p: StudioStageProps) {
   const [picker, setPicker] = useState(false);
   const [lesson, setLesson] = useState<ShapeId | null>(null);
 
+  const exercise = isExercise(talk.context);
+
   // Meet each framework with its lesson, once.
   useEffect(() => {
     setPicker(false);
-    if (p.hideFooter || talk.phase !== 'idle') return;
+    if (p.hideFooter || talk.phase !== 'idle' || exercise) return;
     const seen = readSeen();
     if (seen.includes(shape)) return;
     try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen, shape])); } catch { /* ignore */ }
@@ -110,12 +116,12 @@ export function StudioStage(p: StudioStageProps) {
     chipRefs.current[talk.context]?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   }, [talk.context]);
 
-  const ctxName = (c: TalkContext) => (c === 'words' ? s.words : g.pathNames[c]);
-  const path = talk.context !== 'words' ? p.pathStatus(talk.context as PathId) : null;
+  const ctxName = (c: TalkContext) => (c === 'words' ? s.words : c === 'voice' ? s.voice : c === 'scene' ? s.scenes : g.pathNames[c]);
+  const path = isPathId(talk.context) ? p.gym.pathStatus(talk.context) : null;
   const daysDone = path ? (path.completed ? PATH_DAYS : path.doneToday ? path.day : path.day - 1) : 0;
 
   // Eyebrow over the prompt: Again round, today's path day, or the word of the day.
-  const eyebrowRound = talking || talk.phase === 'idle' ? (talk.round > 1 ? talk.round : null) : showResult && talk.result!.round > 1 ? talk.result!.round : null;
+  const eyebrowRound = exercise ? null : talking || talk.phase === 'idle' ? (talk.round > 1 ? talk.round : null) : showResult && talk.result!.round > 1 ? talk.result!.round : null;
   const eyebrowSecs = showResult ? talk.result!.seconds : talk.seconds;
 
   const promptSize = talking || showResult ? 'text-[clamp(17px,4.6vw,21px)]' : 'text-[clamp(22px,6.2vw,30px)]';
@@ -135,10 +141,11 @@ export function StudioStage(p: StudioStageProps) {
         <div className="mx-auto flex w-max gap-1.5 px-5 py-1">
           {CONTEXTS.map(c => {
             const active = c === talk.context;
-            const st = c !== 'words' ? p.pathStatus(c) : null;
+            const st = isPathId(c) ? p.gym.pathStatus(c) : null;
             return (
+              <span key={c} className="flex items-center gap-1.5">
+              {c === 'voice' && <span className="mx-1 h-4 w-px bg-zinc-200 dark:bg-zinc-800" aria-hidden="true" />}
               <button
-                key={c}
                 ref={el => { chipRefs.current[c] = el; }}
                 onClick={() => { if (!active) p.onContext(c); }}
                 aria-pressed={active}
@@ -149,6 +156,7 @@ export function StudioStage(p: StudioStageProps) {
                 {ctxName(c)}
                 {st?.completed && <Check size={12} strokeWidth={3} className={active ? '' : 'text-emerald-600'} />}
               </button>
+              </span>
             );
           })}
         </div>
@@ -199,7 +207,11 @@ export function StudioStage(p: StudioStageProps) {
               exit={{ opacity: 0, filter: 'blur(14px)', scale: 1.04 }}
               transition={{ duration: 0.55, ease: EASE }}
             >
-              {entry.prompt ? (
+              {entry.voice ? (
+                <VoicePrompt drill={entry.voice.drill} i={entry.voice.i} small={!!(talking || showResult)} />
+              ) : entry.scene ? (
+                <ScenePrompt id={entry.scene.id} talking={talking} small={!!(talking || showResult)} />
+              ) : entry.prompt ? (
                 <p className={`${promptSize} max-w-sm font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-50 transition-[font-size] duration-500`}>
                   {entry.prompt}
                 </p>
@@ -212,10 +224,16 @@ export function StudioStage(p: StudioStageProps) {
             </motion.div>
           </AnimatePresence>
 
-          {!showResult && p.fixNote && <FixNote text={p.fixNote} label={lang.labels.coach.thisTime} />}
+          {!showResult && !exercise && p.fixNote && <FixNote text={p.fixNote} label={lang.labels.coach.thisTime} />}
+
+          {/* Exercises: their own card and result */}
+          {exercise && !showResult && (talk.context === 'voice' ? <VoiceCard talk={talk} /> : <SceneCard talk={talk} gym={p.gym} />)}
+          {exercise && showResult && (talk.context === 'voice'
+            ? <VoiceResult talk={talk} gym={p.gym} />
+            : <SceneResult talk={talk} gym={p.gym} onUpgrade={p.onUpgrade} />)}
 
           {/* The framework: numbered steps (idle), the live guide (talking) */}
-          {!showResult && (
+          {!showResult && !exercise && (
             <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white/70 px-4 py-3 text-start dark:border-zinc-800 dark:bg-zinc-900/50">
               {talking ? (
                 <div className="mb-2.5 mt-1 flex gap-1" aria-hidden="true">
@@ -314,7 +332,7 @@ export function StudioStage(p: StudioStageProps) {
             </button>
           )}
 
-          {showResult && (
+          {showResult && !exercise && (
             <ResultCard
               result={talk.result!}
               words={entry.words}
@@ -345,11 +363,16 @@ export function StudioStage(p: StudioStageProps) {
               {formatClock(elapsed)}
             </span>
           ) : (
-            <span className="flex gap-1.5" aria-label={`${Math.min(talk.dailyCount, 3)} / 3`}>
-              {[0, 1, 2].map(i => (
-                <span key={i} className={`h-1.5 w-1.5 rounded-full border ${i < talk.dailyCount ? 'border-orange-500 bg-orange-500' : 'border-zinc-300 dark:border-zinc-700'}`} />
+            <button
+              onClick={e => { stop(e); p.onProgress(); }}
+              onPointerDown={stop}
+              aria-label={`${s.todaySet}: ${MOVES.map(m => `${g.moves[m]}${p.gym.moves[m] ? ' ✓' : ''}`).join(', ')}`}
+              className="pointer-events-auto -ms-2 flex items-center gap-1.5 rounded-full px-2 py-2"
+            >
+              {MOVES.map(m => (
+                <span key={m} className={`block h-2 w-2 rounded-full border-[1.5px] ${p.gym.moves[m] ? 'border-orange-500 bg-orange-500' : 'border-zinc-300 dark:border-zinc-600'}`} />
               ))}
-            </span>
+            </button>
           )}
         </div>
 

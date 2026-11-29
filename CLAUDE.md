@@ -26,9 +26,10 @@ The content modes (`contentMode` in `src/App.tsx`):
 - **talk** — a random word becomes a short structured talk: hold to talk, guided by
   sentence starters ("shapes"), then see time / pace / long pauses and do it **Again**
   in less time. See *Talk mode* below.
-- **studio** — the one-screen practice page (top-bar AudioLines icon): context chips,
-  framework steps, lessons, talk, coach and Next on one screen. Shares the Talk engine.
-  See *Studio* below. Built for review; Talk/Today may be removed after.
+- **studio** — the one-screen practice page (top-bar AudioLines icon): words, real-life
+  contexts, voice drills and scenes, with framework steps, lessons, coach, Next and a
+  progress sheet. Shares the Talk engine. See *Studio* below. Built for review; the
+  Talk, Today, Voice and Scene screens may be removed after.
 
 In Words and Twisters the user can hold-to-record their voice; recordings are kept in
 memory with a browser transcript (Web Speech API) and can be played back. (Warm-up mode
@@ -192,13 +193,24 @@ day asks "did you do it?"), the **skill map** and **Then and now** (`IntroPanel.
 
 `src/components/StudioStage.tsx`, rendered by `App.tsx` when `contentMode === 'studio'`
 (`studioMode` / `studioContext` in localStorage). Top to bottom: context chips (Words ·
-Small talk · Meetings · Interviews · Presenting), the path's 7-day bar, the prompt or
-word, and the **framework card** — numbered sentence starters with beat names, a
+Small talk · Meetings · Interviews · Presenting | Voice · Scenes), the path's 7-day bar,
+the prompt or word, and the **framework card** — numbered sentence starters with beat names, a
 framework picker (green dot = best for this prompt) and **How it works**. While talking
 the card becomes the live guide (beat bar, active step; starters fade to beat names with
 practice). Result: stats, Again, coach (with a ✓ per framework step), and **Next**
 (button or tap anywhere), which stays in the context. Words opens on the word of the
 day once a day (`dailyShown`).
+
+- **Voice** and **Scenes** are exercise contexts on the same engine (`isExercise`):
+  same hold-to-talk, lock, Done and Next. `src/components/StudioExercise.tsx` has the
+  line / character bubble, the card (drill or skill picker, how-to, starters) and the
+  result: voice is judged on the phone (`judgeVoice` in `gym.ts`), scenes by
+  `/api/ai/scene` with the self-check fallback. Both mark Today's set
+  (`gym.markVoice` / `markScene`); neither counts against the Talk quota. Results are
+  keyed by round + duration (attaching the recording replaces the result object).
+- The bottom-left dots are today's set (Voice · Talk · Scene); tapping them opens the
+  **progress sheet** (`Sheet.tsx` + `TodayScreen variant="sheet"`): the set, mission,
+  skill map (a skill jumps to its context), then and now, week and stats.
 
 - `src/components/LessonSheet.tsx` — a framework's lesson in a bottom sheet: what, when,
   beats sized by time, a tip per beat and a worked example; tap a line (or Hear it) to
@@ -361,7 +373,9 @@ touch the DB pin `runtime = 'nodejs'`.
   `track('setting_changed', { key, value })` when a setting changes (match existing
   patterns in `App.tsx`).
 - Keep gesture logic (tap/swipe/hold-to-record/pull-to-refresh) in `App.tsx`'s pointer
-  handlers; they share refs and a `holdFiredRef` guard to avoid double-firing.
+  handlers; they share refs and a `holdFiredRef` guard to avoid double-firing. Moves
+  only count while a pointer is pressed (`pointerDownRef`), or a hovering mouse arms a
+  swipe that fires on the next button release.
 - Any new user-visible string must be added to **every** language's `labels` block in
   `src/lib/languages/*.ts` (the `LanguageLabels` interface in `registry.ts` enforces
   the shape) — don't hardcode copy in components.

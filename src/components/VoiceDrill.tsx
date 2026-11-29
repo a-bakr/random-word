@@ -6,21 +6,12 @@ import { ArrowLeft, ArrowRight, Check, RotateCcw } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useRecorder } from '../hooks/useRecorder';
 import { RecordButton } from './RecordButton';
-import { VOICE_DRILLS, VOICE_LINES, VOICE_PASS, type VoiceDrillId } from '../lib/gym';
+import { VOICE_DRILLS, VOICE_LINES, VOICE_PASS, judgeVoice as judge, type VoiceDrillId } from '../lib/gym';
 import type { MeterResult } from '../lib/speechMeter';
 import type { Gym } from '../hooks/useGym';
 import { track } from '../lib/track';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
-
-function judge(drill: VoiceDrillId, m: MeterResult) {
-  const melodyOk = m.melody != null && m.melody >= VOICE_PASS.melody;
-  const pause = m.pauses.filter(p => p.ms >= VOICE_PASS.pauseMin && p.ms <= VOICE_PASS.pauseMax)
-    .sort((a, b) => b.ms - a.ms)[0] ?? null;
-  const landOk = m.endingSt != null && m.endingSt <= VOICE_PASS.landSt;
-  const pass = drill === 'melody' ? melodyOk : drill === 'pause' ? !!pause : landOk;
-  return { pass, melodyOk, pause, landOk };
-}
 
 /** A one-line voice drill, measured on the phone (no AI, nothing uploaded). */
 export function VoiceDrill({ gym, onBack, onNext }: { gym: Gym; onBack: () => void; onNext: () => void }) {
@@ -153,7 +144,7 @@ export function VoiceDrill({ gym, onBack, onNext }: { gym: Gym; onBack: () => vo
   );
 }
 
-function Row({ label, value, ok, focus }: { label: string; value: string; ok: boolean; focus: boolean }) {
+export function Row({ label, value, ok, focus }: { label: string; value: string; ok: boolean; focus: boolean }) {
   return (
     <div className={`flex items-baseline justify-between text-sm ${focus ? '' : 'opacity-50'}`}>
       <span className="text-zinc-500 dark:text-zinc-400">{label}</span>

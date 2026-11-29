@@ -262,6 +262,15 @@ export interface LanguageLabels {
     tapNext: string;
     pathDone: string;
     close: string;
+    /** Exercise chips and pickers. */
+    voice: string;
+    scenes: string;
+    pickDrill: string;
+    pickSkill: string;
+    /** What a pass looks like, per voice drill. */
+    voiceAim: Record<VoiceDrillId, string>;
+    /** Label for the daily-set dots (Voice · Talk · Scene). */
+    todaySet: string;
     /** Per framework: what it is, when to use it, short beat names, one tip per beat, an example. */
     learn: Record<ShapeId, { what: string; when: string; beats: string[]; steps: string[]; example: { topic: string; lines: string[] } }>;
   };
