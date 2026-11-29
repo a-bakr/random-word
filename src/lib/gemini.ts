@@ -80,10 +80,13 @@ export async function generateJson<T>(opts: {
   }
 }
 
-/** Text → spoken WAV (24 kHz mono). */
-export async function speak(text: string, voice = 'Kore', style = 'Say this clearly and warmly, at a calm natural pace:'): Promise<Buffer> {
+/**
+ * Text → spoken WAV (24 kHz mono). Send only the words to say: the TTS models read
+ * any instruction in the text aloud ("Say this clearly: …" is spoken too).
+ */
+export async function speak(text: string, voice = 'Kore'): Promise<Buffer> {
   const { json } = await generate(GEMINI_MODELS.tts, {
-    contents: [{ parts: [{ text: `${style} ${text}` }] }],
+    contents: [{ parts: [{ text }] }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
