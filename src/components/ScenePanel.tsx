@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Check, Play, RotateCcw, Sparkles, X } from 'luci
 import { useLanguage } from '../contexts/LanguageContext';
 import { useRecorder } from '../hooks/useRecorder';
 import { RecordButton } from './RecordButton';
-import { aiPost, blobToBase64, playModelAnswer, stopModelAnswer, type AiError } from '../lib/ai';
+import { aiPost, blobToBase64, playModelAnswer, prefetchModelAnswer, stopModelAnswer, type AiError } from '../lib/ai';
 import type { SceneJudgement } from '../lib/aiTypes';
 import { sceneAudioUrl, sceneStarters, sceneText, scenesFor, type ConnectSkill } from '../lib/scenes';
 import type { Gym } from '../hooks/useGym';
@@ -92,6 +92,7 @@ export function ScenePanel({
     const passed = t.checks.every(ch => res.data.checks?.[ch.id]);
     gym.markScene(skill, passed);
     setPhase({ k: 'judged', j: res.data });
+    prefetchModelAnswer(res.data.model_reply, scene.voice === 'Kore' ? 'Puck' : 'Kore');
     track('scene_judged', { scene: scene.id, attempt, passed, language: lang.code });
   };
 

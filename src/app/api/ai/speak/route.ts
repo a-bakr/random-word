@@ -4,8 +4,9 @@ import { speak, geminiConfigured, GeminiError } from '@/lib/gemini';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-// Speak a short model answer (for shadowing) with Gemini TTS. Capped per day; the
-// client falls back to the browser's own voice when the cap is reached.
+// Speak a short model answer (for shadowing) with Gemini TTS. The client asks as soon
+// as the coach or scene result arrives, so the tap plays at once. Capped per day to
+// cover every coached talk and judged scene; the browser voice is only a fallback.
 
 const VOICES = new Set(['Kore', 'Puck', 'Charon', 'Aoede', 'Leda', 'Orus', 'Fenrir', 'Zephyr']);
 

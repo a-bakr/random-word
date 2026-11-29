@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Play, Square, Volume2, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { SHAPES, type ShapeId } from '../lib/talk';
-import { canSpeak, speakLines } from '../lib/speak';
+import { speakLines } from '../lib/speak';
+import { lessonClipUrl } from '../lib/lessonAudio';
 import { track } from '../lib/track';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -16,7 +17,8 @@ function stop(e: React.SyntheticEvent) {
 
 /**
  * How a framework works, in one sheet: what it is, when to use it, its beats (sized by
- * time), one tip per beat and a worked example you can hear line by line.
+ * time), one tip per beat and a worked example you can hear line by line, in Gemini's
+ * voice (clips are fetched when the sheet opens; the phone's voice only if Gemini fails).
  * The screen behind stays in place; "Try it" closes the sheet.
  */
 export function LessonSheet({ shape, onClose }: { shape: ShapeId; onClose: () => void }) {
@@ -29,20 +31,67 @@ export function LessonSheet({ shape, onClose }: { shape: ShapeId; onClose: () =>
   const mono = isRtl ? 'font-sans' : 'font-mono';
   const Arrow = isRtl ? ArrowLeft : ArrowRight;
 
+  const lines = L.example.lines;
+  const urls = useMemo(() => lines.map((t, i) => lessonClipUrl(shape, lang.code, i, t)), [shape, lang.code, lines]);
   const [line, setLine] = useState<number | null>(null);
-  const stopRef = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopRef.current?.(), []);
-  useEffect(() => { stopRef.current?.(); setLine(null); }, [shape]);
+  /** Per line: a ready blob URL, null when Gemini failed, undefined while loading. */
+  const clipsRef = useRef<(string | null | undefined)[]>([]);
+  const playerRef = useRef<HTMLAudioElement | null>(null);
+  const browserStopRef = useRef<(() => void) | null>(null);
+
+  const stopAll = () => {
+    const p = playerRef.current;
+    if (p) { p.onended = null; p.onerror = null; p.pause(); }
+    browserStopRef.current?.();
+    browserStopRef.current = null;
+    setLine(null);
+  };
+
+  // Fetch the clips as soon as the sheet opens, so a tap plays at once.
+  useEffect(() => {
+    let alive = true;
+    const made: string[] = [];
+    clipsRef.current = urls.map(() => undefined);
+    urls.forEach((u, i) => {
+      fetch(u)
+        .then(r => (r.ok && r.headers.get('Content-Type')?.includes('audio') ? r.blob() : null))
+        .then(b => {
+          if (!alive) return;
+          if (!b) { clipsRef.current[i] = null; return; }
+          const url = URL.createObjectURL(b);
+          made.push(url);
+          clipsRef.current[i] = url;
+        })
+        .catch(() => { if (alive) clipsRef.current[i] = null; });
+    });
+    return () => { alive = false; stopAll(); made.forEach(u => URL.revokeObjectURL(u)); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urls]);
+
+  /** Play line `i`, then the next ones up to `last`. One audio element, so iOS keeps playing. */
+  const playLine = (i: number, last: number) => {
+    const clip = clipsRef.current[i];
+    if (clip === null) {
+      // Gemini is unavailable: the phone's own voice for the rest.
+      browserStopRef.current = speakLines(lines.slice(i, last + 1), lang.code, k => setLine(i + k), () => { setLine(null); browserStopRef.current = null; });
+      return;
+    }
+    const p = playerRef.current ?? (playerRef.current = new Audio());
+    setLine(i);
+    p.src = clip ?? urls[i];
+    p.onended = () => { if (i < last) playLine(i + 1, last); else setLine(null); };
+    p.onerror = () => { clipsRef.current[i] = null; playLine(i, last); };
+    p.play().catch(() => { /* failures arrive through onerror */ });
+  };
 
   const hear = (from = 0, only = false) => {
-    stopRef.current?.();
-    const lines = only ? [L.example.lines[from]] : L.example.lines.slice(from);
-    stopRef.current = speakLines(lines, lang.code, i => setLine(from + i), () => { setLine(null); stopRef.current = null; });
+    stopAll();
+    playLine(from, only ? from : lines.length - 1);
     track('lesson_heard', { shape, line: only ? from : null, language: lang.code });
   };
-  const stopHearing = () => { stopRef.current?.(); };
+  const stopHearing = () => stopAll();
 
-  const close = () => { stopRef.current?.(); onClose(); };
+  const close = () => { stopAll(); onClose(); };
   const total = def.weights.reduce((a, b) => a + b, 0);
 
   return (
@@ -122,13 +171,13 @@ export function LessonSheet({ shape, onClose }: { shape: ShapeId; onClose: () =>
                   <span className="text-zinc-500 dark:text-zinc-400"> · {tip}</span>
                 </p>
                 <button
-                  onClick={e => { stop(e); if (canSpeak()) hear(i, true); }}
+                  onClick={e => { stop(e); hear(i, true); }}
                   className={`group flex items-start gap-2 rounded-xl px-3 py-2 text-start text-[15px] leading-snug transition-colors ${line === i
                     ? 'bg-orange-50 text-zinc-900 ring-1 ring-orange-200 dark:bg-orange-950/40 dark:text-zinc-50 dark:ring-orange-900'
                     : 'bg-zinc-50 text-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-100'}`}
                 >
                   <span className="flex-1">“{L.example.lines[i]}”</span>
-                  {canSpeak() && <Volume2 size={14} strokeWidth={2.2} className="mt-1 flex-none text-zinc-300 group-hover:text-zinc-500 dark:text-zinc-600" />}
+                  <Volume2 size={14} strokeWidth={2.2} className={`mt-1 flex-none ${line === i ? 'text-orange-500' : 'text-zinc-300 group-hover:text-zinc-500 dark:text-zinc-600'}`} />
                 </button>
               </div>
             </li>
@@ -136,15 +185,13 @@ export function LessonSheet({ shape, onClose }: { shape: ShapeId; onClose: () =>
         </ol>
 
         <div className="mt-6 flex items-center gap-2">
-          {canSpeak() && (
-            <button
-              onClick={e => { stop(e); if (line != null) stopHearing(); else hear(0); }}
-              className="flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-2.5 text-sm text-zinc-700 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-200"
-            >
-              {line != null ? <Square size={12} strokeWidth={3} fill="currentColor" /> : <Play size={12} strokeWidth={2.6} fill="currentColor" />}
-              {line != null ? s.stopHear : s.hear}
-            </button>
-          )}
+          <button
+            onClick={e => { stop(e); if (line != null) stopHearing(); else hear(0); }}
+            className="flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-2.5 text-sm text-zinc-700 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-200"
+          >
+            {line != null ? <Square size={12} strokeWidth={3} fill="currentColor" /> : <Play size={12} strokeWidth={2.6} fill="currentColor" />}
+            {line != null ? s.stopHear : s.hear}
+          </button>
           <button
             onClick={e => { stop(e); track('lesson_try', { shape, language: lang.code }); close(); }}
             className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-zinc-50 dark:bg-zinc-50 dark:text-zinc-900"

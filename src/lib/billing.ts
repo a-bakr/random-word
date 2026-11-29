@@ -75,5 +75,5 @@ export type AiKind = 'coach' | 'scene' | 'speak';
 export const AI_DAILY_LIMITS: Record<AiKind, number> = {
   coach: 3,  // coached Talk rounds (audio → hint, fix, better phrase)
   scene: 5,  // judged role-play replies (about one scene with retries)
-  speak: 1,  // spoken model answers (TTS); beyond this the browser voice is used
+  speak: 8,  // spoken model answers (Gemini TTS): one per coached talk and judged scene
 };

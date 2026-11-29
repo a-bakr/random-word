@@ -160,7 +160,10 @@ active language persists in `localStorage` under `language`. Document direction
   day (`dailyShown`).
 - `src/components/LessonSheet.tsx` — a framework's lesson in a bottom sheet: what, when,
   beats sized by time, a tip per beat and a worked example; tap a line (or Hear it) to
-  hear it with the browser voice (`src/lib/speak.ts`, no AI cost). Opens by itself the
+  hear it in **Gemini's voice**: `GET /api/voice/lesson/<shape>-<lang>-<i>-<hash>` makes
+  the clip once and the CDN caches it for a year (fixed set of lines, exact ids only, the
+  hash busts the cache when a line changes; `src/lib/lessonAudio.ts`). The sheet fetches
+  its clips on open; the browser voice (`src/lib/speak.ts`) is only a fallback. Opens by itself the
   first time a framework appears (`learnSeen`), and from **How it works**. Copy lives in
   `labels.guide.learn` per language.
 - Gestures (in `App.tsx`): tap = new word; hold = talk; slide up while holding = lock
@@ -216,7 +219,7 @@ Talk results show time, words/min, pauses/min and melody.
   answer, fix, better phrase, delivery note, better version), `POST /api/ai/scene`
   (scene reply → checks, tone, hint, model reply), `POST /api/ai/speak` (text → WAV).
 - `src/lib/aiAccess.ts` gates every call: signed in, on trial or premium, and under the
-  per-user daily cap in `AI_DAILY_LIMITS` (`billing.ts`: coach 3, scene 5, speak 1),
+  per-user daily cap in `AI_DAILY_LIMITS` (`billing.ts`: coach 3, scene 5, speak 8),
   claimed atomically in the `ai_usage` table and released if Gemini fails. If the
   table is missing it is created inline (same self-heal pattern as `billingSchema.ts`);
   if the database is unreachable the routes answer `ai_off` (503).
@@ -225,6 +228,9 @@ Talk results show time, words/min, pauses/min and melody.
   fallback), `src/hooks/useCoach.ts`, shared types in `src/lib/aiTypes.ts`.
 - Talk flow: result → **Coach this talk** → hint → Show fix → **Again · fix it** (same
   length, fix shown) or faster Again; **Hear it better** plays the cleaner version.
+  Model answers (Hear it better, a scene's strong reply) are spoken by Gemini
+  (`/api/ai/speak`) and fetched as soon as the result arrives (`prefetchModelAnswer`), so
+  the tap plays at once; the browser voice is only a fallback.
   The coach gets the prompt (when there is one) and the framework's steps, and returns
   `beats` (did each step happen) shown as ✓ per step, plus a structure note.
 - Claude is not used here; the owner chose Gemini.

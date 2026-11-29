@@ -20,7 +20,7 @@ import { playTwister, stopTwister, subscribeTwisterPlaying } from './lib/twister
 import { getAudioContext } from './lib/sounds';
 import { useTalk, isTalkContext, type TalkContext } from './hooks/useTalk';
 import { useCoach } from './hooks/useCoach';
-import { playModelAnswer, stopModelAnswer } from './lib/ai';
+import { playModelAnswer, prefetchModelAnswer, stopModelAnswer } from './lib/ai';
 import { fillStarter } from './lib/talk';
 
 import { TopBar, type AppMode } from './components/TopBar';
@@ -192,6 +192,11 @@ export default function App() {
     stopModelAnswer();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [talk.result]);
+
+  // Make the coach's better version in Gemini's voice as soon as it arrives.
+  useEffect(() => {
+    if (coach.state.status === 'done') prefetchModelAnswer(coach.state.data.better_version);
+  }, [coach.state]);
 
   const runCoach = () => {
     if (!talk.entry || !talk.result) return;
