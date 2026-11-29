@@ -162,7 +162,7 @@ active language persists in `localStorage` under `language`. Document direction
   beats sized by time, a tip per beat and a worked example; tap a line (or Hear it) to
   hear it in **Gemini's voice**: `GET /api/voice/lesson/<shape>-<lang>-<i>-<hash>` makes
   the clip once and the CDN caches it for a year (fixed set of lines, exact ids only, the
-  hash busts the cache when a line changes; `src/lib/lessonAudio.ts`). The sheet fetches
+  hash busts the cache when a line changes; `src/lib/voiceClips.ts` + `voiceRoute.ts`). The sheet fetches
   its clips on open; the browser voice (`src/lib/speak.ts`) is only a fallback. Opens by itself the
   first time a framework appears (`learnSeen`), and from **How it works**. Copy lives in
   `labels.guide.learn` per language.
@@ -186,8 +186,9 @@ day asks "did you do it?"), the **skill map** and **Then and now** (`IntroPanel.
 - `src/hooks/useRecorder.ts` + `RecordButton.tsx` — tap-to-start/stop recorder for the
   gym screens (Talk keeps hold-to-talk in `App.tsx`).
 - Scenes: content in `src/lib/scenes-data.json` (8 scenes, EN + AR, checks per scene),
-  typed in `src/lib/scenes.ts`; character lines are pre-generated WAVs in
-  `public/scenes/<id>-<lang>.wav` (`scripts/generate-scene-audio.mjs`). If the AI judge
+  typed in `src/lib/scenes.ts`; character lines are spoken by Gemini via
+  `/api/voice/scene/<id>-<lang>-<hash>` (made once, CDN-cached, like the lesson clips;
+  the browser voice only if that fails). If the AI judge
   is unavailable (free plan, cap, outage) the user checks themselves.
 - Intro audio is kept only on the device (IndexedDB, `src/lib/introStore.ts`).
 - **Paths** (`src/lib/paths.ts`): Small talk (Story), Meetings (Update: What · So what ·
@@ -338,11 +339,11 @@ Flash TTS (run manually, not part of build):
 
 - `generate-audio.mjs` — English twisters → `public/twisters/`.
 - `generate-arabic-twisters-audio.mjs` — Arabic twisters.
-- `generate-scene-audio.mjs` — role-play character lines → `public/scenes/`. Stops
-  when a model's daily quota is used up; rerun later or with `GEMINI_TTS_MODEL=…`.
 - `test-tts.js` — single-file smoke test.
 
 Typical use: `GEMINI_API_KEY=... node scripts/generate-audio.mjs [--only NNN] [--force]`.
+**Send Gemini TTS only the words to say** (scripts and `gemini.speak`): the TTS models
+read any instruction in the text aloud ("Say this as a…").
 They parse content directly out of the `.ts` data files and handle key rotation /
 429 backoff. **If you add or change twister text, regenerate the matching audio**
 (or note that audio is stale).

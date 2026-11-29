@@ -11,6 +11,7 @@ import type { SceneJudgement } from '../lib/aiTypes';
 import { sceneAudioUrl, sceneStarters, sceneText, scenesFor, type ConnectSkill } from '../lib/scenes';
 import type { Gym } from '../hooks/useGym';
 import { track } from '../lib/track';
+import { speakLines } from '../lib/speak';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -53,11 +54,13 @@ export function ScenePanel({
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  /** The character's line in Gemini's voice; the phone's voice only if that fails. */
   const playLine = () => {
     audioRef.current?.pause();
     const a = new Audio(sceneAudioUrl(scene, lang.code));
     audioRef.current = a;
-    a.play().catch(() => {});
+    a.onerror = () => { if (audioRef.current === a) speakLines([t.line], lang.code, () => {}, () => {}); };
+    a.play().catch(() => { /* blocked autoplay: Hear it again; a load failure arrives via onerror */ });
   };
 
   // The character speaks first.

@@ -16,7 +16,6 @@ const AR_FILE = resolve(ROOT, 'src/lib/languages/ar.ts');
 
 const MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts';
 const VOICE = process.env.GEMINI_TTS_VOICE || 'Kore';
-const STYLE = 'اقرأ لسان المزمار التالي ببطء ووضوح، مع النطق الصحيح لكل حرف، للمتدرب على نطق اللغة العربية:';
 const SAMPLE_RATE = 24000;
 const MIN_INTERVAL_MS = Number(process.env.GEMINI_TTS_INTERVAL_MS ?? 22000);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -144,7 +143,8 @@ for (const t of targets) {
     continue;
   }
 
-  const prompt = `${STYLE} ${t.text}`;
+  // Only the words: the TTS models read any instruction aloud.
+  const prompt = t.text;
 
   let json;
   try {

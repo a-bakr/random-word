@@ -1,9 +1,10 @@
 // Role-play scenes for the Connect skills (listen, converse, persuade, hard talks).
-// Content lives in scenes-data.json so the audio script can read it too
-// (scripts/generate-scene-audio.mjs → public/scenes/<id>-<lang>.wav).
+// Content lives in scenes-data.json. Characters speak their line in Gemini's voice
+// (/api/voice/scene/<id>-<lang>-<hash>, made once and cached).
 // Shared by the client (TalkScene UI) and the server (/api/ai/scene judge).
 
 import data from './scenes-data.json';
+import { sceneClipUrl } from './voiceClips';
 
 export type ConnectSkill = 'listen' | 'converse' | 'persuade' | 'hard';
 
@@ -25,7 +26,6 @@ export interface Scene {
   id: string;
   skill: ConnectSkill;
   voice: string;
-  style: string;
   en: SceneText;
   ar: SceneText;
 }
@@ -46,7 +46,8 @@ export function sceneStarters(lang: string, skill: ConnectSkill): string[] {
 }
 
 export function sceneAudioUrl(scene: Scene, lang: string): string {
-  return `/scenes/${scene.id}-${lang === 'ar' ? 'ar' : 'en'}.wav`;
+  const l = lang === 'ar' ? 'ar' : 'en';
+  return sceneClipUrl(scene.id, l, sceneText(scene, l).line);
 }
 
 export function scenesFor(skill: ConnectSkill): Scene[] {

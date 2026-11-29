@@ -1,7 +1,7 @@
-// Shared by the lesson sheet (client) and the lesson voice route (server): each example
-// line has a stable clip id. The id carries a hash of the text, so editing an example
-// line makes a new clip (and a new cache entry) by itself. Bump CLIP_VERSION when the
-// way clips are made changes, so cached clips are replaced (v1 read its style
+// Gemini voice clips for fixed lines (lesson examples, scene characters), shared by the
+// client and the /api/voice/* routes. Each clip id carries a hash of its text, so
+// editing a line makes a new clip (and a new cache entry) by itself. Bump CLIP_VERSION
+// when the way clips are made changes, so cached clips are replaced (v1 read its style
 // instruction aloud before every line).
 
 import type { ShapeId } from './talk';
@@ -22,4 +22,9 @@ export function clipHash(text: string): string {
 
 export function lessonClipUrl(shape: ShapeId, lang: string, i: number, text: string): string {
   return `/api/voice/lesson/${shape}-${lang}-${i}-${clipHash(text)}`;
+}
+
+/** A scene character's line, e.g. /api/voice/scene/listen-sara-en-<hash>. */
+export function sceneClipUrl(sceneId: string, lang: string, line: string): string {
+  return `/api/voice/scene/${sceneId}-${lang}-${clipHash(line)}`;
 }

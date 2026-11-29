@@ -16,7 +16,6 @@ const TWISTERS_FILE = resolve(ROOT, 'src/lib/twisters.ts');
 
 const MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
 const VOICE = process.env.GEMINI_TTS_VOICE || 'Kore';
-const STYLE = 'Say slowly and clearly, articulating every consonant, for an English-learner practicing pronunciation:';
 const SAMPLE_RATE = 24000;
 const MIN_INTERVAL_MS = Number(process.env.GEMINI_TTS_INTERVAL_MS ?? 22000); // per-key throttle
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -145,7 +144,8 @@ for (const t of targets) {
     continue;
   }
 
-  const prompt = `${STYLE} ${t.text}`;
+  // Only the words: the TTS models read any instruction aloud.
+  const prompt = t.text;
 
   let json;
   try {

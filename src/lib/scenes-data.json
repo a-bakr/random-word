@@ -18,7 +18,6 @@
       "id": "listen-sara",
       "skill": "listen",
       "voice": "Aoede",
-      "style": "Say this tired and a little hurt, like a teammate venting quietly",
       "en": {
         "who": "Sara · teammate",
         "line": "Honestly, I'm exhausted. I stayed late three nights this week fixing the client's bugs, and in today's meeting nobody even mentioned it.",
@@ -46,7 +45,6 @@
       "id": "listen-omar",
       "skill": "listen",
       "voice": "Charon",
-      "style": "Say this as a polite but worried client",
       "en": {
         "who": "Omar · client",
         "line": "We like the design, but the launch date worries us. Our sales team needs two weeks of training, and the schedule only gives them three days.",
@@ -74,7 +72,6 @@
       "id": "converse-mona",
       "skill": "converse",
       "voice": "Leda",
-      "style": "Say this cheerfully, like a new colleague chatting at the coffee machine",
       "en": {
         "who": "Mona · new colleague",
         "line": "I just got back from a weekend in Alexandria. First time in years!",
@@ -102,7 +99,6 @@
       "id": "converse-karim",
       "skill": "converse",
       "voice": "Puck",
-      "style": "Say this casually with a small laugh, like someone at a conference",
       "en": {
         "who": "Karim · at a conference",
         "line": "I work in logistics, mostly warehouses. It's less boring than it sounds, I promise.",
@@ -130,7 +126,6 @@
       "id": "persuade-tool",
       "skill": "persuade",
       "voice": "Orus",
-      "style": "Say this as a sceptical but fair manager",
       "en": {
         "who": "Your manager",
         "line": "I'm not sure we need a new tool. The team already knows the old one, and training takes time.",
@@ -158,7 +153,6 @@
       "id": "persuade-run",
       "skill": "persuade",
       "voice": "Fenrir",
-      "style": "Say this laughing nervously, like a friend making excuses",
       "en": {
         "who": "A friend",
         "line": "Run a 5K with you? I haven't run in years. I'll embarrass myself.",
@@ -186,7 +180,6 @@
       "id": "hard-report",
       "skill": "hard",
       "voice": "Kore",
-      "style": "Say this as a slightly frustrated manager",
       "en": {
         "who": "Your manager",
         "line": "The client just called. They're upset the report is late. What happened?",
@@ -214,7 +207,6 @@
       "id": "hard-interrupt",
       "skill": "hard",
       "voice": "Puck",
-      "style": "Say this in a friendly, slightly curious way",
       "en": {
         "who": "Ali · colleague",
         "line": "Hey, you wanted to talk to me? What's up?",

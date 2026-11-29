@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Play, Square, Volume2, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { SHAPES, type ShapeId } from '../lib/talk';
 import { speakLines } from '../lib/speak';
-import { lessonClipUrl } from '../lib/lessonAudio';
+import { lessonClipUrl } from '../lib/voiceClips';
 import { track } from '../lib/track';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
